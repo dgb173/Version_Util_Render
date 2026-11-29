@@ -69,6 +69,9 @@
             <a class="nav-link" href="/estudio"><i class="fa-solid fa-chart-line me-2"></i>Estudio</a>
             <a class="nav-link" href="/explorador"><i class="fa-solid fa-compass me-2"></i>Explorador general</a>
             <a class="nav-link" href="/explorador/fases-previas-uefa"><i class="fa-solid fa-earth-europe me-2"></i>Explorador UEFA</a>
+            {% if is_predictions_view_enabled|default(True) %}
+            <a class="nav-link" href="/predicciones-hoy"><i class="fa-solid fa-bullseye me-2"></i>Predicciones de hoy</a>
+            {% endif %}
             <a class="nav-link active" href="/explorador/fases-previas-uefa/resumen"><i class="fa-solid fa-gauge-high me-2"></i>Resumen y próximos</a>
             <a class="nav-link" href="/precacheo"><i class="fa-solid fa-clock me-2"></i>Pre-Cacheo</a>
             <a class="nav-link" href="/extraer-liga"><i class="fa-solid fa-cloud-arrow-down me-2"></i>Extraer Liga</a>

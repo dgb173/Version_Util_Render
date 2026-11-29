@@ -3706,6 +3706,9 @@
             <a class="nav-link" href="/estudio"><i class="fa-solid fa-chart-line"></i> Estudio</a>
             <a class="nav-link" href="/explorador"><i class="fa-solid fa-compass"></i> Explorador</a>
             <a class="nav-link" href="/explorador/fases-previas-uefa"><i class="fa-solid fa-earth-europe"></i> Fases previas UEFA</a>
+            {% if is_predictions_view_enabled|default(True) %}
+            <a class="nav-link" href="/predicciones-hoy"><i class="fa-solid fa-bullseye"></i> Predicciones de hoy</a>
+            {% endif %}
             {% endif %}
             <a class="nav-link active" href="/precacheo"><i class="fa-solid fa-clock"></i> Pre-Cacheo</a>
             <a class="nav-link" href="/seguimiento-liga"><i class="fa-solid fa-building-columns"></i> Radar de Liga</a>

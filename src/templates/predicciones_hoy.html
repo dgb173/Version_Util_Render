@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Predicciones de hoy · Sistema Cuantitativo v2 (4 Motores)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { background-color: #f4f7fb; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: #1e293b; }
+        .sidebar {
+            height: 100vh; position: fixed; top: 0; left: 0; width: 240px;
+            background-color: #ffffff; border-right: 1px solid #e2e8f0;
+            padding: 20px; z-index: 1000; transition: transform 0.25s ease;
+        }
+        .sidebar.collapsed { transform: translateX(-100%); }
+        .main-content { margin-left: 240px; padding: 24px 28px 48px; transition: margin-left 0.25s ease; }
+        .main-content.expanded { margin-left: 0; }
+        .nav-link {
+            color: #475569; padding: 10px 14px; border-radius: 10px; margin-bottom: 4px;
+            font-weight: 600; font-size: 0.9rem; display: flex; align-items: center; gap: 10px;
+            transition: all 0.15s ease;
+        }
+        .nav-link:hover { background-color: #f1f5f9; color: #0f172a; }
+        .nav-link.active { background-color: #e0f2fe; color: #0284c7; font-weight: 700; }
+
+        .mobile-header {
+            display: none; background: #fff; border-bottom: 1px solid #e2e8f0;
+            padding: 12px 16px; position: sticky; top: 0; z-index: 990;
+        }
+        .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.4); z-index: 995; }
+        @media (max-width: 768px) {
+            .mobile-header { display: flex; align-items: center; gap: 12px; }
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.mobile-active { transform: translateX(0); }
+            .sidebar-overlay.active { display: block; }
+            .main-content { margin-left: 0; padding: 14px; }
+        }
+
+        .env-pill {
+            display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+            border-radius: 999px; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.03em;
+        }
+        .env-pill.local { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+        .env-pill.render { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+
+        .mode-switcher {
+            display: inline-flex; flex-wrap: wrap; background: #e2e8f0; padding: 4px; border-radius: 12px; gap: 4px;
+        }
+        .mode-btn {
+            border: 0; background: transparent; color: #475569; padding: 7px 13px; border-radius: 9px;
+            font-size: 0.8rem; font-weight: 700; cursor: pointer; transition: all 0.15s ease;
+            display: inline-flex; align-items: center; gap: 6px;
+        }
+        .mode-btn.active { background: #0f172a; color: #ffffff; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15); }
+        .mode-count {
+            background: rgba(15,23,42,0.12); color: inherit; border-radius: 999px; padding: 1px 6px; font-size: 0.68rem; font-weight: 800;
+        }
+        .mode-btn.active .mode-count { background: rgba(255,255,255,0.22); }
+
+        .gen-panel {
+            background: #ffffff; border: 1px solid #cbd5e1; border-left: 4px solid #2563eb;
+            border-radius: 14px; padding: 14px 16px; margin-bottom: 18px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        }
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+        @media (max-width: 992px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .kpi-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03); }
+        .kpi-card .kpi-label { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
+        .kpi-card .kpi-value { font-family: 'Outfit', sans-serif; font-size: 1.5rem; font-weight: 800; color: #0f172a; line-height: 1.15; margin-top: 4px; }
+        .kpi-card .kpi-sub { font-size: 0.72rem; color: #64748b; margin-top: 2px; }
+
+        .section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 22px 0 12px; }
+        .section-heading h5 { margin: 0; font-family: 'Outfit', sans-serif; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px; }
+
+        .top5-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(490px, 1fr)); gap: 16px; }
+        @media (max-width: 560px) { .top5-grid { grid-template-columns: 1fr; } }
+        .pick-card {
+            background: #ffffff; border: 1px solid #cbd5e1; border-top: 4px solid #2563eb;
+            border-radius: 14px; padding: 16px; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+            display: flex; flex-direction: column; gap: 11px;
+        }
+        .pick-card.is-tier-s { border-top-color: #16a34a; }
+        .pick-card.is-tier-a { border-top-color: #0284c7; }
+        .pick-card.is-goleada { border-top-color: #dc2626; }
+        .pick-card.is-rank-1 { border-top-color: #16a34a; }
+
+        .pick-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .rank-badge {
+            display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px;
+            border-radius: 8px; background: #1e293b; color: #ffffff; font-weight: 900; font-size: 0.82rem; padding: 0 7px;
+        }
+        .tier-badge { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 8px; font-size: 0.7rem; font-weight: 900; letter-spacing: 0.03em; }
+        .tier-s { background: #16a34a; color: #fff; }
+        .tier-a { background: #0284c7; color: #fff; }
+        .tier-b { background: #f59e0b; color: #fff; }
+        .edge-pill {
+            display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+            font-size: 0.72rem; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;
+        }
+        .edge-pill.neg { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+        .score-pill {
+            display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+            font-size: 0.72rem; font-weight: 800; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe;
+        }
+        .fresh-pill {
+            display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+            font-size: 0.68rem; font-weight: 700; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;
+        }
+        .time-group-pill {
+            display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+            font-size: 0.68rem; font-weight: 800; background: #0f172a; color: #ffffff;
+        }
+
+        .teams-line { font-family: 'Outfit', sans-serif; font-size: 1.06rem; font-weight: 800; color: #0f172a; }
+        .pos-badge {
+            display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 0.68rem; font-weight: 800;
+            background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; vertical-align: middle;
+        }
+        .meta-line { font-size: 0.75rem; color: #64748b; display: flex; flex-wrap: wrap; gap: 8px; }
+
+        .pick-banner {
+            background: linear-gradient(135deg, #ecfdf5 0%, #eff6ff 100%);
+            border: 1px solid #86efac; border-radius: 10px; padding: 10px 12px;
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+        }
+        .pick-banner.goleada {
+            background: linear-gradient(135deg, #fef2f2 0%, #fff7ed 100%);
+            border-color: #fca5a5;
+        }
+        .pick-banner-main { font-weight: 800; font-size: 0.92rem; color: #065f46; }
+        .pick-banner.goleada .pick-banner-main { color: #991b1b; }
+        .line-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+        .line-chip { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 7px; padding: 2px 8px; font-size: 0.74rem; font-weight: 800; color: #1e293b; }
+
+        .layers-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+        @media (max-width: 720px) { .layers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .metrics-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+        @media (max-width: 640px) { .metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .metric-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 7px 9px; }
+        .metric-box .m-title { font-size: 0.62rem; font-weight: 800; text-transform: uppercase; color: #64748b; }
+        .metric-box .m-val { font-size: 0.86rem; font-weight: 800; color: #0f172a; margin-top: 2px; }
+        .metric-box .m-sub { font-size: 0.65rem; color: #475569; margin-top: 2px; }
+
+        .reasons-list { margin: 0; padding-left: 18px; font-size: 0.77rem; color: #334155; }
+        .reasons-list li { margin-bottom: 4px; }
+        .risk-box { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 9px; padding: 8px 10px; font-size: 0.75rem; color: #9a3412; }
+
+        .fichas-panel { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; font-size: 0.74rem; }
+        .ficha-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 5px 0; border-bottom: 1px dashed #cbd5e1; }
+        .ficha-row:last-child { border-bottom: 0; }
+        .ficha-lbl { font-weight: 800; color: #1e293b; min-width: 78px; display: inline-block; }
+        .ficha-da { font-weight: 700; color: #0369a1; }
+
+        .table-factibles { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04); }
+        .table-factibles th { background: #f8fafc; color: #475569; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; white-space: nowrap; }
+        .table-factibles td { font-size: 0.77rem; vertical-align: middle; }
+        .descarte-card { background: #fff; border: 1px solid #fecaca; border-left: 4px solid #ef4444; border-radius: 10px; padding: 10px 14px; font-size: 0.77rem; }
+    </style>
+</head>
+
+<body>
+    <div class="mobile-header">
+        <button class="btn btn-outline-secondary btn-sm" id="mobile-menu-toggle" onclick="toggleSidebar()">
+            <i class="fa-solid fa-bars fa-lg"></i>
+        </button>
+        <h6 class="mb-0 fw-bold">Predicciones de hoy</h6>
+        {% if is_local_predictions_enabled|default(False) %}
+        <span class="env-pill local ms-auto"><i class="fa-solid fa-laptop-code"></i> LOCAL</span>
+        {% else %}
+        <span class="env-pill render ms-auto"><i class="fa-solid fa-cloud-check"></i> SINCRONIZADO</span>
+        {% endif %}
+    </div>
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+    <!-- Sidebar -->
+    <div class="sidebar collapsed">
+        <h4 class="mb-4 text-primary"><i class="fa-solid fa-futbol me-2"></i>Analizador</h4>
+        <nav class="nav flex-column">
+            <a class="nav-link" href="/estudio"><i class="fa-solid fa-chart-line"></i> Estudio</a>
+            <a class="nav-link" href="/explorador"><i class="fa-solid fa-compass"></i> Explorador</a>
+            <a class="nav-link active" href="/predicciones-hoy"><i class="fa-solid fa-bullseye"></i> Predicciones de hoy</a>
+            <a class="nav-link" href="/explorador/fases-previas-uefa"><i class="fa-solid fa-earth-europe"></i> Fases previas UEFA</a>
+            <a class="nav-link" href="/precacheo"><i class="fa-solid fa-clock"></i> Pre-Cacheo</a>
+            <a class="nav-link" href="/seguimiento-liga"><i class="fa-solid fa-building-columns"></i> Radar de Liga</a>
+            <a class="nav-link" href="/extraer-liga"><i class="fa-solid fa-cloud-arrow-down"></i> Extraer Liga</a>
+            <a class="nav-link" href="/ganadores"><i class="fa-solid fa-trophy"></i> Ganadores</a>
+        </nav>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content expanded">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button class="btn btn-outline-secondary btn-sm" id="sidebar-toggle" onclick="toggleSidebar()">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+                <h4 class="mb-0 fw-bold" style="font-family: 'Outfit', sans-serif;">
+                    <i class="fa-solid fa-crosshairs text-primary me-2"></i>Predicciones de hoy · Sistema Cuantitativo v2
+                </h4>
+                {% if is_local_predictions_enabled|default(False) %}
+                <span class="env-pill local"><i class="fa-solid fa-laptop-code"></i> MODO LOCAL · GENERADOR ACTIVO</span>
+                {% else %}
+                <span class="env-pill render"><i class="fa-solid fa-eye"></i> VISTA SINCRONIZADA · ACTUALIZACIÓN MATINAL</span>
+                {% endif %}
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="mode-switcher" role="tablist">
+                    <button type="button" class="mode-btn" id="modeBtnSniper" onclick="switchViewMode('sniper')">
+                        <i class="fa-solid fa-crosshairs"></i>Francotirador Élite <span class="mode-count" id="cntSniper">0</span>
+                    </button>
+                    <button type="button" class="mode-btn" id="modeBtnFavOver" onclick="switchViewMode('fav_over')">
+                        <i class="fa-solid fa-crown"></i>Favorito Top + Over <span class="mode-count" id="cntFavOver">0</span>
+                    </button>
+                    <button type="button" class="mode-btn" id="modeBtnGoleada" onclick="switchViewMode('goleada')">
+                        <i class="fa-solid fa-fire"></i>Posible Goleada <span class="mode-count" id="cntGoleada">0</span>
+                    </button>
+                    <button type="button" class="mode-btn" id="modeBtnOverDog" onclick="switchViewMode('over_dog')">
+                        <i class="fa-solid fa-bolt"></i>Over + No Favorito <span class="mode-count" id="cntOverDog">0</span>
+                    </button>
+                </div>
+                <span class="text-muted small" id="metaGenerated">Cargando...</span>
+                <button type="button" class="btn btn-outline-primary btn-sm" onclick="reloadPredictionsJson()">
+                    <i class="fa-solid fa-rotate me-1"></i>Recargar
+                </button>
+            </div>
+        </div>
+
+        <div class="alert alert-light border py-2 px-3 small mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div id="activeSkillBanner"></div>
+            <span class="text-muted" id="metaSource"></span>
+        </div>
+
+        {% if is_local_predictions_enabled|default(False) %}
+        <div class="gen-panel">
+            <div class="d-flex justify-content-between align-items-end flex-wrap gap-3">
+                <div>
+                    <div class="fw-bold small text-primary text-uppercase mb-1">
+                        <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Generador en vivo sobre Pre-Cacheo (SQLite + 37.7k Patrones + Tiros/DA)
+                    </div>
+                    <div class="text-muted" style="font-size: 0.77rem;">
+                        Excluye 100% ligas U19 y fichas obsoletas (&gt;45d / &gt;180d), triangula 5 sondas + Regla de 3 + Edge real sobre la línea empírica.
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <select id="genModeSelect" class="form-select form-select-sm" style="width: auto;">
+                        <option value="sniper">Francotirador Élite v2 (Unitario EV+)</option>
+                        <option value="fav_over">Favorito Top + Over (Todos los AH)</option>
+                        <option value="goleada">Posible Goleada (0.25–1.75 sin sesgo)</option>
+                        <option value="over_dog">Over + No Favorito v2</option>
+                        <option value="all" selected>Generar los 4 Apartados juntos</option>
+                    </select>
+                    <select id="genScope" class="form-select form-select-sm" style="width: auto; min-width: 230px;">
+                        <option value="precacheo_upcoming" selected>Todo Pre-Cacheo · Próximos pendientes</option>
+                        <option value="precacheo_hoy_upcoming">Pre-Cacheo · Solo Hoy (pendientes)</option>
+                        <option value="precacheo_hoy_all">Pre-Cacheo · Hoy (incl. empezados)</option>
+                    </select>
+                    <select id="genShortlist" class="form-select form-select-sm" style="width: auto;">
+                        <option value="30">Rápido · Top 30</option>
+                        <option value="45" selected>Recomendado · Top 45</option>
+                        <option value="60">Profundo · Top 60</option>
+                    </select>
+                    <div class="form-check form-check-inline mb-0 ms-1">
+                        <input class="form-check-input" type="checkbox" id="genExcludeYouth" checked>
+                        <label class="form-check-label small fw-semibold" for="genExcludeYouth">Excluir U19</label>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm fw-bold" id="btnGeneratePicks" onclick="startGeneration()">
+                        <i class="fa-solid fa-bolt me-1"></i>Generar Selección
+                    </button>
+                </div>
+            </div>
+            <div id="genProgressBox" class="mt-3 d-none">
+                <div class="d-flex justify-content-between align-items-center small mb-1">
+                    <span class="fw-semibold text-dark" id="genProgressLabel"><i class="fa-solid fa-spinner fa-spin me-1 text-primary"></i>Iniciando...</span>
+                    <span class="text-muted fw-bold" id="genProgressCounts">0 / 0</span>
+                </div>
+                <div class="progress" style="height: 8px;">
+                    <div id="genProgressBar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 5%;"></div>
+                </div>
+            </div>
+            <div id="genErrorBox" class="alert alert-danger py-2 px-3 small mt-2 mb-0 d-none"></div>
+        </div>
+        {% endif %}
+
+        <div class="kpi-grid" id="kpiRow"></div>
+
+        <!-- CONTENEDOR UNIVERSAL PARA SNIPER / FAV_OVER / GOLEADA -->
+        <div id="auditModeContainer">
+            <div class="section-heading">
+                <h5 id="eliteHeading"><i class="fa-solid fa-shield-halved text-success"></i>Selección Élite</h5>
+                <span class="text-muted small" id="eliteSub"></span>
+            </div>
+            <div class="top5-grid" id="eliteContainer"></div>
+
+            <div id="highAhGoleadaWrapper" class="d-none mt-4">
+                <div class="section-heading">
+                    <h5><i class="fa-solid fa-triangle-exclamation text-secondary"></i>Goleadas en Hándicap Alto (|AH| ≥ 2.0 · Separado del foco principal)</h5>
+                    <span class="text-muted small">Solo aparecen si además de cuota alta muestran Edge real ≥ +14% en goleadas 3+ y colapso rival.</span>
+                </div>
+                <div class="top5-grid" id="highAhGoleadaContainer"></div>
+            </div>
+
+            <div class="section-heading mt-4">
+                <h5><i class="fa-solid fa-radar text-warning"></i>Radar Secundario (Tier B · 1 candado en vigilancia)</h5>
+                <input type="text" id="auditSearch" class="form-control form-control-sm" style="max-width: 260px;" placeholder="Filtrar equipo o liga..." oninput="renderAll()">
+            </div>
+            <div class="table-factibles table-responsive" id="radarContainer"></div>
+
+            <div class="mt-4">
+                <button class="btn btn-outline-danger btn-sm fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#auditDescartesCollapse">
+                    <i class="fa-solid fa-ban me-1"></i>Ver Descartes / NO BET Auditados (<span id="auditDescartesCount">0</span>)
+                </button>
+                <div class="collapse mt-2" id="auditDescartesCollapse">
+                    <div class="row g-2" id="auditDescartesContainer"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CONTENEDOR MODO OVER + NO FAVORITO -->
+        <div id="overDogViewContainer" class="d-none">
+            <div class="section-heading">
+                <h5><i class="fa-solid fa-trophy text-success"></i>Recomendados · Over + No Favorito (1X / X2)</h5>
+                <span class="text-muted small">Exige Edge real ≥ +4%, Patrón 2.0 Joint ≥ 30%, Regla de 3 no contraria y veto a Top-3 favorito en racha.</span>
+            </div>
+            <div class="top5-grid" id="top5Container"></div>
+
+            <div class="section-heading mt-4">
+                <h5><i class="fa-solid fa-layer-group text-info"></i>Factibles Secundarios</h5>
+                <input type="text" id="factiblesSearch" class="form-control form-control-sm" style="max-width: 260px;" placeholder="Filtrar equipo o liga..." oninput="renderAll()">
+            </div>
+            <div class="table-factibles table-responsive" id="factiblesContainer"></div>
+
+            <div class="mt-4">
+                <button class="btn btn-outline-danger btn-sm fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#descartesCollapse">
+                    <i class="fa-solid fa-triangle-exclamation me-1"></i>Ver Descartes / Trampas Detectadas (<span id="descartesCount">0</span>)
+                </button>
+                <div class="collapse mt-2" id="descartesCollapse">
+                    <div class="row g-2" id="descartesContainer"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let DATA_BY_MODE = {
+            sniper: {{ predicciones_sniper|default({})|tojson }},
+            fav_over: {{ predicciones_fav_over|default({})|tojson }},
+            goleada: {{ predicciones_goleadas|default({})|tojson }},
+            over_dog: {{ predicciones|default({})|tojson }},
+        };
+        let ACTIVE_MODE = {{ initial_mode|default('sniper')|tojson }};
+        const IS_LOCAL_GEN = {{ is_local_predictions_enabled|default(False)|tojson }};
+        let _genPollTimer = null;
+
+        function esc(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            const mainContent = document.querySelector('.main-content');
+            if (window.innerWidth <= 768) {
+                sidebar.classList.toggle('mobile-active');
+                document.getElementById('sidebar-overlay')?.classList.toggle('active');
+            } else {
+                sidebar.classList.toggle('collapsed');
+                mainContent.classList.toggle('expanded');
+            }
+        }
+
+        function switchViewMode(mode) {
+            ACTIVE_MODE = ['sniper', 'fav_over', 'goleada', 'over_dog'].includes(mode) ? mode : 'sniper';
+            const modeSel = document.getElementById('genModeSelect');
+            if (modeSel && modeSel.value !== 'all') modeSel.value = ACTIVE_MODE;
+            renderAll();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('sidebar-overlay')?.addEventListener('click', toggleSidebar);
+            renderAll();
+            if (IS_LOCAL_GEN) checkExistingGenerationStatus();
+        });
+
+        function renderGenerationStatus(st) {
+            const box = document.getElementById('genProgressBox');
+            const errBox = document.getElementById('genErrorBox');
+            const label = document.getElementById('genProgressLabel');
+            const counts = document.getElementById('genProgressCounts');
+            const bar = document.getElementById('genProgressBar');
+            const btn = document.getElementById('btnGeneratePicks');
+            if (!st) return;
+
+            if (st.error) {
+                errBox?.classList.remove('d-none');
+                if (errBox) errBox.textContent = 'Error generando selección: ' + st.error;
+            } else {
+                errBox?.classList.add('d-none');
+            }
+
+            if (st.running) {
+                if (btn) btn.disabled = true;
+                box?.classList.remove('d-none');
+                const tot = Math.max(1, Number(st.total || 1));
+                const cur = Math.min(tot, Number(st.current || 0));
+                const pct = st.phase === 'prefilter'
+                    ? Math.max(8, Math.round((cur / tot) * 35))
+                    : Math.max(35, Math.round(35 + (cur / tot) * 65));
+                const phaseText = st.phase === 'prefilter'
+                    ? 'Fase 1 (Triangulación + Frescura + Regla de 3)'
+                    : 'Fase 2 (Clones Tiros/DA + Patrón 2.0)';
+                if (label) label.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-1 text-primary"></i>${esc(phaseText)} · ${esc(st.current_match || 'Procesando...')}`;
+                if (counts) counts.textContent = `${cur} / ${tot} (${pct}%)`;
+                if (bar) bar.style.width = `${pct}%`;
+            } else {
+                if (btn) btn.disabled = false;
+                if (st.phase === 'done') box?.classList.add('d-none');
+            }
+        }
+
+        async function checkExistingGenerationStatus() {
+            try {
+                const resp = await fetch('/api/local/predicciones_hoy/status');
+                if (!resp.ok) return;
+                const st = await resp.json();
+                renderGenerationStatus(st);
+                if (st.running && !_genPollTimer) _genPollTimer = setInterval(pollGenerationStatus, 1800);
+            } catch (_) {}
+        }
+
+        async function pollGenerationStatus() {
+            try {
+                const resp = await fetch('/api/local/predicciones_hoy/status');
+                if (!resp.ok) return;
+                const st = await resp.json();
+                renderGenerationStatus(st);
+                if (!st.running) {
+                    if (_genPollTimer) { clearInterval(_genPollTimer); _genPollTimer = null; }
+                    if (st.phase === 'done') {
+                        if (['sniper', 'fav_over', 'goleada', 'over_dog'].includes(st.mode)) ACTIVE_MODE = st.mode;
+                        await reloadPredictionsJson();
+                    }
+                }
+            } catch (_) {}
+        }
+
+        async function startGeneration() {
+            if (!IS_LOCAL_GEN) return;
+            const mode = document.getElementById('genModeSelect')?.value || ACTIVE_MODE;
+            const scopeVal = document.getElementById('genScope')?.value || 'precacheo_upcoming';
+            const shortlist = Number(document.getElementById('genShortlist')?.value || 45);
+            const excludeYouth = Boolean(document.getElementById('genExcludeYouth')?.checked ?? true);
+
+            let scope = 'precacheo_upcoming';
+            let onlyUpcoming = true;
+            if (scopeVal === 'precacheo_hoy_upcoming') { scope = 'precacheo_hoy'; onlyUpcoming = true; }
+            else if (scopeVal === 'precacheo_hoy_all') { scope = 'precacheo_hoy'; onlyUpcoming = false; }
+
+            const btn = document.getElementById('btnGeneratePicks');
+            const errBox = document.getElementById('genErrorBox');
+            if (errBox) errBox.classList.add('d-none');
+            if (btn) btn.disabled = true;
+
+            try {
+                const resp = await fetch('/api/local/predicciones_hoy/generar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode, scope, shortlist, only_upcoming: onlyUpcoming, exclude_youth: excludeYouth })
+                });
+                const resJson = await resp.json().catch(() => ({}));
+                if (!resp.ok) throw new Error(resJson.error || ('HTTP ' + resp.status));
+                renderGenerationStatus(resJson.status || { running: true, phase: 'starting', current: 0, total: 1, current_match: 'Iniciando...' });
+                if (_genPollTimer) clearInterval(_genPollTimer);
+                _genPollTimer = setInterval(pollGenerationStatus, 1800);
+            } catch (err) {
+                if (btn) btn.disabled = false;
+                if (errBox) { errBox.classList.remove('d-none'); errBox.textContent = 'No se pudo iniciar: ' + err.message; }
+            }
+        }
+
+        async function reloadPredictionsJson() {
+            try {
+                const resp = await fetch('/api/local/predicciones_hoy?mode=all');
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const payload = await resp.json();
+                ['sniper', 'fav_over', 'goleada', 'over_dog'].forEach(k => {
+                    if (payload[k]) DATA_BY_MODE[k] = payload[k];
+                });
+                renderAll();
+            } catch (err) {
+                alert('No se pudieron recargar los datos: ' + err.message);
+            }
+        }
+
+        function formatPosBadge(stdSide) {
+            if (!stdSide || stdSide.rank === null || stdSide.rank === undefined) return '<span class="pos-badge">#N/D</span>';
+            return `<span class="pos-badge" title="${esc(stdSide.general || '')} · ${esc(stdSide.specific || '')}">#${esc(stdSide.rank)}</span>`;
+        }
+
+        function renderProbesAndClonesHtml(tri, rule3) {
+            const probes = Array.isArray(tri?.probes) ? tri.probes : [];
+            const clones = Array.isArray(tri?.top_clones) ? tri.top_clones : [];
+            const r3Samples = Array.isArray(rule3?.summary_lines) ? rule3.summary_lines : [];
+
+            const probesHtml = probes.length ? `
+                <div class="fw-bold text-dark mb-1">Sondas de Búsqueda de Patrones (Multi-Filtro):</div>
+                ${probes.map(p => `
+                    <div class="ficha-row">
+                        <div><strong>${esc(p.label)}</strong> <span class="badge bg-light text-dark border">N=${esc(p.n)}</span></div>
+                        <div class="ficha-da">1:${esc(p.home_win_pct)}% · X:${esc(p.draw_pct)}% · 2:${esc(p.away_win_pct)}% | Ov ${esc(p.over_pct)}% · Gol3+ ${esc(p.blowout3_pct)}%</div>
+                    </div>
+                `).join('')}
+            ` : '';
+
+            const clonesHtml = clones.length ? `
+                <div class="fw-bold text-dark mt-2 mb-1">Clones Históricos Hidratados (Equivalencia Tiros / Puerta / DA / U5):</div>
+                ${clones.map(c => `
+                    <div class="ficha-row">
+                        <div>
+                            <span class="badge bg-primary-subtle text-primary border me-1">Eq. ${esc(c.equiv_pct)}%</span>
+                            <strong>${esc(c.home)} ${esc(c.score)} ${esc(c.away)}</strong>
+                            <span class="text-muted">(${esc(c.league)} · ${esc(c.date)} · AH ${esc(c.ah)} · O/U ${esc(c.ou || '-')})</span>
+                        </div>
+                        <div class="ficha-da">${esc(c.da_summary || '')}</div>
+                    </div>
+                `).join('')}
+            ` : '';
+
+            const r3Html = r3Samples.length ? `
+                <div class="fw-bold text-dark mt-2 mb-1">Regla de 3 · Rivales Comunes Frescos (≤180 días):</div>
+                <ul class="mb-0 ps-3">${r3Samples.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
+            ` : '';
+
+            return (probesHtml + clonesHtml + r3Html) || '<div class="text-muted small">Sin detalle adicional de sondas</div>';
+        }
+
+        function renderFichasHtml(fichas) {
+            if (!fichas) return '<div class="text-muted small">Sin detalle de fichas</div>';
+            const order = [
+                ['prev_home', 'Prev Local'], ['prev_away', 'Prev Visit.'],
+                ['h2h_stadium', 'H2H Est.'], ['h2h_general', 'H2H Gen.'],
+                ['h2h_col3', 'H2H Col3'], ['ind_left', 'Ind. Izq.'], ['ind_right', 'Ind. Der.'],
+            ];
+            const rows = [];
+            for (const [key, label] of order) {
+                const f = fichas[key];
+                if (!f) continue;
+                const teamsTxt = (f.home && f.away) ? `${esc(f.home)} ${esc(f.score)} ${esc(f.away)}` : esc(f.score);
+                const statsParts = [];
+                if (f.da) statsParts.push(`DA: ${esc(f.da)}`);
+                if (f.shots) statsParts.push(`Tiros: ${esc(f.shots)}`);
+                if (f.sot) statsParts.push(`Puerta: ${esc(f.sot)}`);
+                const obsBadge = f.is_obsolete ? `<span class="badge bg-warning-subtle text-warning-emphasis border ms-1">OBSOLETA</span>` : '';
+                rows.push(`
+                    <div class="ficha-row">
+                        <div>
+                            <span class="ficha-lbl">${esc(label)}</span>
+                            <span class="text-muted me-1">${esc(f.date || '')}</span>
+                            <span>${teamsTxt}</span>
+                            <span class="badge bg-light text-dark border ms-1">AH ${esc(f.ah)}</span>
+                            <span class="badge bg-light text-dark border ms-1">O/U ${esc(f.ou)}</span>
+                            ${obsBadge}
+                        </div>
+                        <div class="ficha-da">${statsParts.join(' · ') || 'Sin stats'}</div>
+                    </div>
+                `);
+            }
+            return rows.join('') || '<div class="text-muted small">Sin nodos disponibles</div>';
+        }
+
+        function renderAuditCard(item, idx, modeKey) {
+            const bm = item.best_market || {};
+            const ep = item.triangulation || item.exact_pattern || {};
+            const pv2 = item.pv2 || {};
+            const fr = item.freshness || {};
+            const r3 = item.rule_of_three || {};
+            const lctx = item.league_context || {};
+            const hv = lctx.home_venue || {};
+            const av = lctx.away_venue || {};
+            const f5 = item.form_last5 || {};
+            const h5 = f5.home_all5 || {};
+            const a5 = f5.away_all5 || {};
+            const fichas = item.fichas || {};
+            const tierCls = item.tier === 'TIER S' ? 'tier-s' : 'tier-a';
+            const cardCls = modeKey === 'goleada' ? 'is-goleada' : (item.tier === 'TIER S' ? 'is-tier-s' : 'is-tier-a');
+            const bannerCls = modeKey === 'goleada' ? 'goleada' : '';
+            const collapseId = `fichas-${esc(modeKey)}-${esc(item.match_id)}-${idx}`;
+            const edgeVal = Number(bm.edge_pct ?? item.edge_pct ?? 0);
+            const edgeCls = edgeVal >= 0 ? '' : 'neg';
+            const freshTxt = (fr.prev_home_days !== undefined && fr.prev_away_days !== undefined)
+                ? `Prev ${fr.prev_home_days}d / ${fr.prev_away_days}d` : 'Frescura OK';
+
+            const box1Title = modeKey === 'goleada' ? '1) Goleada 2+ / 3+' : (modeKey === 'fav_over' ? '1) Clones Fav+Ov' : '1) Clones Equiv.');
+            const box1Val = modeKey === 'goleada' ? `${bm.blowout2_pct ?? ep.blowout2_pct ?? 0}% / ${bm.pattern_pct ?? 0}%` : `${bm.pattern_pct ?? 0}%`;
+            const box1Sub = `Base ${bm.baseline_pct ?? 0}% · N=${bm.pattern_n ?? ep.n ?? 0}`;
+
+            return `
+                <div class="pick-card ${cardCls}">
+                    <div class="pick-card-top">
+                        <div>
+                            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                                <span class="rank-badge">#${idx}</span>
+                                <span class="tier-badge ${tierCls}">${esc(item.tier)}</span>
+                                <span class="edge-pill ${edgeCls}"><i class="fa-solid fa-arrow-trend-up"></i> Edge ${edgeVal >= 0 ? '+' : ''}${edgeVal.toFixed(1)}%</span>
+                                <span class="score-pill">Conv. ${esc(item.convergence_score)}</span>
+                                <span class="fresh-pill"><i class="fa-regular fa-clock"></i> ${esc(freshTxt)}</span>
+                                <span class="time-group-pill">${esc(item.time_group || 'PRÓXIMO')} · ${esc(item.time || '')}</span>
+                            </div>
+                            <div class="teams-line">
+                                ${esc(item.home)} ${formatPosBadge(item.standings?.home)}
+                                <span class="text-muted fw-normal mx-1">vs</span>
+                                ${esc(item.away)} ${formatPosBadge(item.standings?.away)}
+                            </div>
+                            <div class="meta-line mt-1">
+                                <span><i class="fa-solid fa-trophy me-1"></i>${esc(item.league)}</span>
+                                <span><i class="fa-regular fa-calendar me-1"></i>${esc(item.date)}</span>
+                                <span>ID ${esc(item.match_id)}</span>
+                            </div>
+                        </div>
+                        <a href="/ficha-completa/${esc(item.match_id)}" target="_blank" class="btn btn-outline-primary btn-sm text-nowrap">
+                            <i class="fa-solid fa-up-right-from-square me-1"></i>Ficha
+                        </a>
+                    </div>
+
+                    <div class="pick-banner ${bannerCls}">
+                        <div class="pick-banner-main">
+                            <i class="fa-solid ${modeKey === 'goleada' ? 'fa-fire' : 'fa-shield-check'} me-1"></i>${esc(item.pick_label)}
+                        </div>
+                        <div class="line-chips">
+                            <span class="line-chip">AH ${esc(item.ah_display)}</span>
+                            <span class="line-chip">O/U ${esc(item.ou_display)}</span>
+                        </div>
+                    </div>
+
+                    <div class="layers-grid">
+                        <div class="metric-box">
+                            <div class="m-title">${esc(box1Title)}</div>
+                            <div class="m-val">${esc(box1Val)}</div>
+                            <div class="m-sub">${esc(box1Sub)} (${esc(bm.probes_agree ?? ep.probes_agree ?? 0)} sondas)</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="m-title">2) Patrón 2.0</div>
+                            <div class="m-val">${esc(bm.pv2_pct ?? 0)}%</div>
+                            <div class="m-sub">N=${esc(pv2.n ?? 0)} · ${esc(pv2.verdict_signal || 'NEUTRA')} / ${esc(pv2.ou_signal || '-')}</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="m-title">3) Últ. 5 Totales</div>
+                            <div class="m-val">${esc(h5.avg_gf ?? 0)} / ${esc(a5.avg_gf ?? 0)} GF</div>
+                            <div class="m-sub">L [${esc(h5.streak || '-')}] · V [${esc(a5.streak || '-')}]</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="m-title">4) Regla de 3</div>
+                            <div class="m-val">${esc(r3.home_pts ?? 0)} vs ${esc(r3.away_pts ?? 0)} pts</div>
+                            <div class="m-sub">${esc(r3.count ?? 0)} rivales · ${esc(r3.verdict || 'NEUTRAL')}</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="m-title">5) Liga L &amp; DA</div>
+                            <div class="m-val" style="font-size:.76rem;">L:${esc(hv.avg_tg ?? 0)} · V:${esc(av.avg_tg ?? 0)} g</div>
+                            <div class="m-sub">DA media: ${esc(fichas.avg_total_da || 'N/D')}</div>
+                        </div>
+                    </div>
+
+                    <ul class="reasons-list">
+                        ${(item.reasons_pro || []).map(r => `<li>${esc(r)}</li>`).join('')}
+                    </ul>
+
+                    <div class="risk-box">
+                        <strong><i class="fa-solid fa-triangle-exclamation me-1"></i>Vigilancia:</strong> ${esc(item.risk_note || 'Sin notas')}
+                    </div>
+
+                    <div>
+                        <button class="btn btn-light border btn-sm w-100 fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#${collapseId}">
+                            <i class="fa-solid fa-layer-group me-1 text-primary"></i>Auditar 7 Fichas, Sondas, Clones Tiros/DA y Regla de 3
+                        </button>
+                        <div class="collapse mt-2" id="${collapseId}">
+                            <div class="fichas-panel mb-2">${renderFichasHtml(fichas)}</div>
+                            <div class="fichas-panel">${renderProbesAndClonesHtml(ep, r3)}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAuditMode(modeKey) {
+            const data = DATA_BY_MODE[modeKey] || {};
+            const elite = Array.isArray(data.picks_elite) ? data.picks_elite : [];
+            const radar = Array.isArray(data.picks_radar) ? data.picks_radar : [];
+            const highAh = Array.isArray(data.goleadas_handicap_alto) ? data.goleadas_handicap_alto : [];
+            const descartes = Array.isArray(data.descartes_auditoria) ? data.descartes_auditoria : [];
+
+            const cfg = {
+                sniper: {
+                    skill: 'francotirador-precacheo v2',
+                    desc: '7 Capas + 7 Candados + Frescura ≤45d/180d + Triangulación 5 sondas + Edge real sobre base.',
+                    title: 'Selección Francotirador Élite · 7/7 Candados',
+                    sub: 'Solo picks con ventaja estadística real (Edge positivo), Regla de 3 no contraria y fichas frescas.',
+                },
+                fav_over: {
+                    skill: 'favorito-top-over',
+                    desc: 'Todos los hándicaps (|AH| ≥ 0.25) con doble convergencia Favorito Gana/Cubre + Over Goles.',
+                    title: 'Selección Favorito Top + Over · Todos los Hándicaps',
+                    sub: 'Combina Victoria/Cobertura Fav en clones + Over ≥ 60% + Últ. 5 goleadores + Regla de 3.',
+                },
+                goleada: {
+                    skill: 'posible-goleada',
+                    desc: 'Foco principal en AH 0.25–1.75 SIN sesgo de cuotas 3.5 · Margen 2+/3+ en clones Tiros/DA + Colapso rival.',
+                    title: 'Posible Goleada (Sin sesgo de hándicap · AH 0.25–1.75)',
+                    sub: 'Detecta goleadas ocultas por clones equivalentes, colapso en Últ. 5 y Regla de 3 (AH ≥ 2.0 aparte).',
+                },
+            }[modeKey];
+
+            document.getElementById('activeSkillBanner').innerHTML =
+                `<i class="fa-solid fa-microchip text-primary me-1"></i><strong>Skill activa:</strong> <code>${esc(cfg.skill)}</code> · ${esc(cfg.desc)} (${esc(data.total_explorer_docs ?? 37740)} históricos).`;
+            document.getElementById('metaGenerated').textContent = data.generated_at
+                ? `Generado: ${data.generated_at} (${data.elapsed_seconds || 0}s)`
+                : 'Sin archivo generado todavía';
+            document.getElementById('metaSource').textContent = data.source_label
+                ? `${data.source_label} · Sin U19 (-${data.excluded_youth_count ?? 0}) · Obsoletos/filtro (-${data.excluded_stale_count ?? 0})`
+                : '';
+
+            const avgEdge = elite.length ? (elite.reduce((a, b) => a + Number(b.edge_pct || 0), 0) / elite.length).toFixed(1) : '0.0';
+            document.getElementById('kpiRow').innerHTML = `
+                <div class="kpi-card">
+                    <div class="kpi-label">Universo Auditado</div>
+                    <div class="kpi-value">${esc(data.total_scanned_matches ?? 0)}</div>
+                    <div class="kpi-sub">Sin U19 (-${esc(data.excluded_youth_count ?? 0)}) · Pre-filtro: ${esc(data.total_eligible_pre_ah ?? 0)} · Profundo: ${esc(data.deep_analyzed_count ?? 0)}</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Picks Élite (Todos Candados)</div>
+                    <div class="kpi-value text-success">${elite.length}</div>
+                    <div class="kpi-sub">Edge medio real: +${avgEdge}% sobre línea base</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Radar Secundario (Tier B)</div>
+                    <div class="kpi-value text-warning">${radar.length}</div>
+                    <div class="kpi-sub">Falla 1 único candado menor</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Descartes / NO BET</div>
+                    <div class="kpi-value text-danger">${descartes.length}</div>
+                    <div class="kpi-sub">Vetados por Edge, frescura, Regla de 3 o forma</div>
+                </div>
+            `;
+
+            document.getElementById('eliteHeading').innerHTML = `<i class="fa-solid ${modeKey === 'goleada' ? 'fa-fire text-danger' : 'fa-shield-halved text-success'}"></i>${esc(cfg.title)}`;
+            document.getElementById('eliteSub').textContent = cfg.sub;
+
+            const eliteEl = document.getElementById('eliteContainer');
+            eliteEl.innerHTML = elite.length
+                ? elite.map((it, i) => renderAuditCard(it, i + 1, modeKey)).join('')
+                : `<div class="alert alert-warning mb-0">Sin partidos en <strong>Selección Élite</strong> que superen el 100% de candados en este lote (revisa el Radar Tier B más abajo).</div>`;
+
+            const highWrap = document.getElementById('highAhGoleadaWrapper');
+            const highEl = document.getElementById('highAhGoleadaContainer');
+            if (modeKey === 'goleada' && highAh.length) {
+                highWrap?.classList.remove('d-none');
+                highEl.innerHTML = highAh.map((it, i) => renderAuditCard(it, i + 1, modeKey)).join('');
+            } else {
+                highWrap?.classList.add('d-none');
+                if (highEl) highEl.innerHTML = '';
+            }
+
+            const q = String(document.getElementById('auditSearch')?.value || '').trim().toLowerCase();
+            const fRadar = radar.filter(it => !q || `${it.home} ${it.away} ${it.league} ${it.match_id}`.toLowerCase().includes(q));
+            const radarEl = document.getElementById('radarContainer');
+            if (!fRadar.length) {
+                radarEl.innerHTML = `<div class="p-3 text-muted small">Sin partidos en Radar Secundario para este filtro.</div>`;
+            } else {
+                radarEl.innerHTML = `
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr><th>Hora</th><th>Edge / Conv.</th><th>Partido</th><th>Pick</th><th>Clones</th><th>Regla de 3 / U5</th><th>Candado fallado</th><th>Ficha</th></tr>
+                        </thead>
+                        <tbody>
+                            ${fRadar.map(it => `
+                                <tr>
+                                    <td><span class="badge bg-dark">${esc(it.time_group)}</span><div class="text-muted small">${esc(it.time)}</div></td>
+                                    <td><span class="edge-pill">${Number(it.edge_pct || 0) >= 0 ? '+' : ''}${Number(it.edge_pct || 0).toFixed(1)}%</span><div class="text-muted small">Conv ${esc(it.convergence_score)}</div></td>
+                                    <td>
+                                        <div class="fw-bold">${esc(it.home)} ${formatPosBadge(it.standings?.home)} vs ${esc(it.away)} ${formatPosBadge(it.standings?.away)}</div>
+                                        <div class="text-muted" style="font-size:.7rem;">${esc(it.league)} · AH ${esc(it.ah_display)} | O/U ${esc(it.ou_display)}</div>
+                                    </td>
+                                    <td class="fw-bold text-primary">${esc(it.pick_label)}</td>
+                                    <td><strong>${esc(it.best_market?.pattern_pct ?? 0)}%</strong> <span class="text-muted">(Base ${esc(it.best_market?.baseline_pct ?? 0)}%, N=${esc(it.best_market?.pattern_n ?? 0)})</span></td>
+                                    <td style="font-size:.72rem;">R3 ${esc(it.rule_of_three?.home_pts ?? 0)}-${esc(it.rule_of_three?.away_pts ?? 0)} · U5 [${esc(it.form_last5?.home_all5?.streak || '-')}] / [${esc(it.form_last5?.away_all5?.streak || '-')}]</td>
+                                    <td class="text-danger" style="max-width:240px; font-size:.72rem;">${esc((it.lock_failures || []).join(' · '))}</td>
+                                    <td><a href="/ficha-completa/${esc(it.match_id)}" target="_blank" class="btn btn-outline-primary btn-sm">Ver</a></td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+            }
+
+            document.getElementById('auditDescartesCount').textContent = String(descartes.length);
+            document.getElementById('auditDescartesContainer').innerHTML = descartes.map(it => `
+                <div class="col-12 col-md-6">
+                    <div class="descarte-card">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong>${esc(it.home)} vs ${esc(it.away)} <span class="text-muted fw-normal">(${esc(it.time_group)} ${esc(it.time)} · ID ${esc(it.match_id)})</span></strong>
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Edge ${Number(it.edge_pct || 0) >= 0 ? '+' : ''}${Number(it.edge_pct || 0).toFixed(1)}%</span>
+                        </div>
+                        <div class="text-muted mb-1" style="font-size:.72rem;">${esc(it.league)} · AH ${esc(it.ah_display)} | O/U ${esc(it.ou_display)} · ${esc(it.pick_label)}</div>
+                        <div class="text-danger fw-semibold">${esc((it.lock_failures && it.lock_failures.length) ? it.lock_failures.join(' · ') : it.risk_note)}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderOverDogCard(item, idx, isTop5) {
+            const stH = item.standings?.home;
+            const stA = item.standings?.away;
+            const pv2 = item.pv2 || {};
+            const tri = item.triangulation || {};
+            const r3 = item.rule_of_three || {};
+            const dogRec = item.recent?.dog_all5 || item.recent?.dog || {};
+            const favRec = item.recent?.fav_all5 || item.recent?.fav || {};
+            const fichas = item.fichas || {};
+            const collapseId = `fichas-od-${esc(item.match_id)}-${idx}`;
+            const edgeV = Number(tri.edge_pct ?? item.edge_pct ?? 0);
+
+            return `
+                <div class="pick-card ${isTop5 && idx === 1 ? 'is-rank-1' : ''}">
+                    <div class="pick-card-top">
+                        <div>
+                            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                                <span class="rank-badge">#${idx}</span>
+                                <span class="edge-pill ${edgeV >= 0 ? '' : 'neg'}">Edge ${edgeV >= 0 ? '+' : ''}${edgeV.toFixed(1)}%</span>
+                                <span class="score-pill"><i class="fa-solid fa-star"></i> Score ${esc(item.final_score)}</span>
+                                <span class="badge bg-secondary-subtle text-dark border">ID ${esc(item.match_id)}</span>
+                            </div>
+                            <div class="teams-line">
+                                ${esc(item.home)} ${formatPosBadge(stH)}
+                                <span class="text-muted fw-normal mx-1">vs</span>
+                                ${esc(item.away)} ${formatPosBadge(stA)}
+                            </div>
+                            <div class="meta-line mt-1">
+                                <span><i class="fa-solid fa-trophy me-1"></i>${esc(item.league)}</span>
+                                ${item.date ? `<span><i class="fa-regular fa-calendar me-1"></i>${esc(item.date)} ${esc(item.time || '')}</span>` : ''}
+                            </div>
+                        </div>
+                        <a href="/ficha-completa/${esc(item.match_id)}" target="_blank" class="btn btn-outline-primary btn-sm text-nowrap">
+                            <i class="fa-solid fa-up-right-from-square me-1"></i>Ficha
+                        </a>
+                    </div>
+
+                    <div class="pick-banner">
+                        <div class="pick-banner-main"><i class="fa-solid fa-check-double me-1"></i>${esc(item.pick_label)}</div>
+                        <div class="line-chips">
+                            <span class="line-chip">AH ${esc(item.ah_display)}</span>
+                            <span class="line-chip">O/U ${esc(item.ou_display)}</span>
+                        </div>
+                    </div>
+
+                    <div class="metrics-strip">
+                        <div class="metric-box">
+                            <div class="m-title">Clones Over+${esc(item.dc_pick)}</div>
+                            <div class="m-val">${esc(tri.dog_wd_over_pct ?? 0)}%</div>
+                            <div class="m-sub">Base ${esc(tri.baseline?.dog_wd_over_pct ?? 0)}% · N=${esc(tri.n_hydrated ?? 0)}</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="m-title">Patrón 2.0 (N=30)</div>
+                            <div class="m-val">${esc(pv2.joint30_pct ?? 0)}% Joint</div>
+                            <div class="m-sub">Ov ${esc(pv2.over30_pct ?? 0)}% · ${esc(item.dc_pick)} ${esc(pv2.dog_wd30_pct ?? 0)}%</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="m-title">Últ. 5 No Fav</div>
+                            <div class="m-val">[${esc(dogRec.streak || '-')}]</div>
+                            <div class="m-sub">Marca ${esc(dogRec.scored_pct ?? 0)}% · Over ${esc(dogRec.over_pct ?? 0)}%</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="m-title">Regla 3 / Fav U5</div>
+                            <div class="m-val">${esc(r3.home_pts ?? 0)}-${esc(r3.away_pts ?? 0)} pts</div>
+                            <div class="m-sub">Fav [${esc(favRec.streak || '-')}] · Win ${esc(favRec.win_pct ?? 0)}%</div>
+                        </div>
+                    </div>
+
+                    <ul class="reasons-list">${(item.reasons_pro || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+                    <div class="risk-box"><strong><i class="fa-solid fa-triangle-exclamation me-1"></i>Vigilancia:</strong> ${esc(item.risk_note || 'Sin notas')}</div>
+
+                    <div>
+                        <button class="btn btn-light border btn-sm w-100 fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#${collapseId}">
+                            <i class="fa-solid fa-layer-group me-1 text-primary"></i>Auditar Fichas, Clones Tiros/DA y Regla de 3
+                        </button>
+                        <div class="collapse mt-2" id="${collapseId}">
+                            <div class="fichas-panel mb-2">${renderFichasHtml(fichas)}</div>
+                            <div class="fichas-panel">${renderProbesAndClonesHtml(tri, r3)}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderOverDogView() {
+            const data = DATA_BY_MODE.over_dog || {};
+            const top5 = Array.isArray(data.top5_combinada) ? data.top5_combinada : [];
+            const factibles = Array.isArray(data.top_factibles) ? data.top_factibles : [];
+            const descartes = Array.isArray(data.descartes_trampa) ? data.descartes_trampa : [];
+
+            document.getElementById('activeSkillBanner').innerHTML =
+                `<i class="fa-solid fa-bolt text-primary me-1"></i><strong>Skill activa:</strong> <code>combinada-over-nofavorito v2</code> · Sin U19 · Frescura ≤45d/180d + Regla de 3 + Edge real.`;
+            document.getElementById('metaGenerated').textContent = data.generated_at ? `Generado: ${data.generated_at} (${data.elapsed_seconds || 0}s)` : 'Sin archivo generado todavía';
+            document.getElementById('metaSource').textContent = data.source_label ? `${data.source_label} · Sin U19 (-${data.excluded_youth_count ?? 0})` : '';
+
+            const avgJoint = top5.length ? (top5.reduce((a, b) => a + (b.pv2?.joint30_pct || 0), 0) / top5.length).toFixed(1) : '0.0';
+            document.getElementById('kpiRow').innerHTML = `
+                <div class="kpi-card"><div class="kpi-label">Universo Escaneado</div><div class="kpi-value">${esc(data.total_scanned_matches ?? 0)}</div><div class="kpi-sub">Sin U19 (-${esc(data.excluded_youth_count ?? 0)}) · Elegibles: ${esc(data.total_eligible_pre_ah ?? 0)}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Top Recomendados</div><div class="kpi-value text-success">${top5.length} / 5</div><div class="kpi-sub">Media Joint PV2: ${avgJoint}%</div></div>
+                <div class="kpi-card"><div class="kpi-label">Factibles Secundarios</div><div class="kpi-value text-primary">${factibles.length}</div><div class="kpi-sub">Cuidado con bloqueos menores</div></div>
+                <div class="kpi-card"><div class="kpi-label">Descartes / Trampas</div><div class="kpi-value text-danger">${descartes.length}</div><div class="kpi-sub">Vetados por racha Top-3, Regla de 3 o bajo Joint</div></div>
+            `;
+
+            const top5El = document.getElementById('top5Container');
+            top5El.innerHTML = top5.length ? top5.map((it, i) => renderOverDogCard(it, i + 1, true)).join('') : `<div class="alert alert-warning mb-0">Sin partidos que superen todos los filtros de Over + No Favorito en este lote.</div>`;
+
+            const q = String(document.getElementById('factiblesSearch')?.value || '').trim().toLowerCase();
+            const fFact = factibles.filter(it => !q || `${it.home} ${it.away} ${it.league} ${it.match_id}`.toLowerCase().includes(q));
+            const factEl = document.getElementById('factiblesContainer');
+            factEl.innerHTML = fFact.length ? `
+                <table class="table table-hover mb-0">
+                    <thead><tr><th>#</th><th>Score / Edge</th><th>Partido</th><th>Pick</th><th>Clones / PV2</th><th>U5 NoFav</th><th>Observación</th><th>Ficha</th></tr></thead>
+                    <tbody>
+                        ${fFact.map((it, i) => `
+                            <tr>
+                                <td class="fw-bold">#${i + 6}</td>
+                                <td><span class="score-pill">${esc(it.final_score)}</span><div class="small text-muted">Edge ${Number(it.edge_pct || 0) >= 0 ? '+' : ''}${Number(it.edge_pct || 0).toFixed(1)}%</div></td>
+                                <td><div class="fw-bold">${esc(it.home)} ${formatPosBadge(it.standings?.home)} vs ${esc(it.away)} ${formatPosBadge(it.standings?.away)}</div><div class="text-muted" style="font-size:.7rem;">${esc(it.league)} · AH ${esc(it.ah_display)} | O/U ${esc(it.ou_display)}</div></td>
+                                <td class="fw-bold text-success">${esc(it.pick_label)}</td>
+                                <td><div>Clones ${esc(it.triangulation?.dog_wd_over_pct ?? 0)}%</div><div class="text-muted" style="font-size:.7rem;">PV2 Joint ${esc(it.pv2?.joint30_pct ?? 0)}%</div></td>
+                                <td>[${esc(it.recent?.dog_all5?.streak || '-')}]<div class="text-muted" style="font-size:.7rem;">Gol ${esc(it.recent?.dog?.scored_pct ?? 0)}%</div></td>
+                                <td style="max-width:240px; font-size:.72rem; color:#9a3412;">${esc(it.risk_note)}</td>
+                                <td><a href="/ficha-completa/${esc(it.match_id)}" target="_blank" class="btn btn-outline-primary btn-sm">Ver</a></td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            ` : `<div class="p-3 text-muted small">Sin factibles para este filtro.</div>`;
+
+            document.getElementById('descartesCount').textContent = String(descartes.length);
+            document.getElementById('descartesContainer').innerHTML = descartes.map(it => `
+                <div class="col-12 col-md-6">
+                    <div class="descarte-card">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong>${esc(it.home)} vs ${esc(it.away)} <span class="text-muted fw-normal">(ID ${esc(it.match_id)})</span></strong>
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Score ${esc(it.final_score)}</span>
+                        </div>
+                        <div class="text-muted mb-1" style="font-size:.72rem;">${esc(it.league)} · AH ${esc(it.ah_display)} | O/U ${esc(it.ou_display)} · PV2 Joint ${esc(it.pv2?.joint30_pct ?? 0)}%</div>
+                        <div class="text-danger fw-semibold">${esc((it.blockers && it.blockers.length) ? it.blockers.join(' · ') : it.risk_note)}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateModeCounters() {
+            document.getElementById('cntSniper').textContent = String((DATA_BY_MODE.sniper?.picks_elite || []).length);
+            document.getElementById('cntFavOver').textContent = String((DATA_BY_MODE.fav_over?.picks_elite || []).length);
+            document.getElementById('cntGoleada').textContent = String((DATA_BY_MODE.goleada?.picks_elite || []).length);
+            document.getElementById('cntOverDog').textContent = String((DATA_BY_MODE.over_dog?.top5_combinada || []).length);
+        }
+
+        function renderAll() {
+            updateModeCounters();
+            const mapBtns = {
+                sniper: document.getElementById('modeBtnSniper'),
+                fav_over: document.getElementById('modeBtnFavOver'),
+                goleada: document.getElementById('modeBtnGoleada'),
+                over_dog: document.getElementById('modeBtnOverDog'),
+            };
+            Object.entries(mapBtns).forEach(([k, btn]) => {
+                if (!btn) return;
+                btn.classList.toggle('active', k === ACTIVE_MODE);
+            });
+            const auditCont = document.getElementById('auditModeContainer');
+            const odCont = document.getElementById('overDogViewContainer');
+            if (ACTIVE_MODE === 'over_dog') {
+                auditCont?.classList.add('d-none');
+                odCont?.classList.remove('d-none');
+                renderOverDogView();
+            } else {
+                odCont?.classList.add('d-none');
+                auditCont?.classList.remove('d-none');
+                renderAuditMode(ACTIVE_MODE);
+            }
+        }
+    </script>
+</body>
+
+</html>

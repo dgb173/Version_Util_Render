@@ -273,6 +273,22 @@ def _is_app_precacheo_only():
 def _is_app_explorer_only():
     return _env_flag('APP_EXPLORER_ONLY', default=False)
 
+def _is_predictions_view_enabled():
+    return (not _is_app_precacheo_only()) and (not _is_app_explorer_only())
+
+
+def _is_local_predictions_enabled():
+    return (not bool(os.getenv('RENDER'))) and _is_predictions_view_enabled()
+
+
+@app.context_processor
+def _inject_local_ui_flags():
+    return {
+        'is_local_predictions_enabled': _is_local_predictions_enabled(),
+        'is_predictions_view_enabled': _is_predictions_view_enabled(),
+    }
+
+
 
 def _main_app_url():
     return os.getenv('MAIN_APP_URL', 'https://nowgoal-app-v8fw.onrender.com').rstrip('/')
@@ -8914,6 +8930,85 @@ def api_analyze_scah():
 @app.route('/ganadores')
 def route_ganadores():
     return render_template('ganadores.html')
+
+def _load_predictions_json(filename, mode_name):
+    empty_payload = {
+        'mode': mode_name,
+        'generated_at': '',
+        'scope': '',
+        'source_label': '',
+        'source_file': '',
+        'target_date': '',
+        'only_upcoming': True,
+        'exclude_youth': True,
+        'elapsed_seconds': 0,
+        'total_explorer_docs': 0,
+        'total_scanned_matches': 0,
+        'excluded_youth_count': 0,
+        'excluded_started_count': 0,
+        'excluded_no_ah_count': 0,
+        'excluded_stale_count': 0,
+        'total_eligible_pre_ah': 0,
+        'deep_analyzed_count': 0,
+        'picks_elite': [],
+        'picks_radar': [],
+        'goleadas_handicap_alto': [],
+        'descartes_auditoria': [],
+        'top5_combinada': [],
+        'top_factibles': [],
+        'descartes_trampa': [],
+    }
+    pred_path = _root_dir / 'data' / filename
+    if not pred_path.exists():
+        return empty_payload
+    try:
+        loaded = json.loads(pred_path.read_text(encoding='utf-8'))
+        if isinstance(loaded, dict):
+            merged = dict(empty_payload)
+            merged.update(loaded)
+            return merged
+        return empty_payload
+    except Exception:
+        return empty_payload
+
+
+@app.route('/predicciones-hoy')
+def route_predicciones_hoy():
+    if not _is_predictions_view_enabled():
+        abort(404)
+    req_mode = str(request.args.get('mode') or '').strip().lower()
+    if req_mode not in ('sniper', 'fav_over', 'goleada', 'over_dog'):
+        req_mode = 'sniper'
+    return render_template(
+        'predicciones_hoy.html',
+        predicciones=_load_predictions_json('predicciones_hoy.json', 'over_dog'),
+        predicciones_sniper=_load_predictions_json('predicciones_sniper.json', 'sniper'),
+        predicciones_fav_over=_load_predictions_json('predicciones_fav_over.json', 'fav_over'),
+        predicciones_goleadas=_load_predictions_json('predicciones_goleadas.json', 'goleada'),
+        initial_mode=req_mode,
+    )
+
+
+@app.route('/api/local/predicciones_hoy')
+def api_local_predicciones_hoy():
+    if not _is_predictions_view_enabled():
+        return jsonify({'error': 'No disponible en este modo'}), 404
+    req_mode = str(request.args.get('mode') or 'all').strip().lower()
+    if req_mode == 'sniper':
+        return jsonify(_load_predictions_json('predicciones_sniper.json', 'sniper')), 200
+    if req_mode == 'fav_over':
+        return jsonify(_load_predictions_json('predicciones_fav_over.json', 'fav_over')), 200
+    if req_mode == 'goleada':
+        return jsonify(_load_predictions_json('predicciones_goleadas.json', 'goleada')), 200
+    if req_mode == 'over_dog':
+        return jsonify(_load_predictions_json('predicciones_hoy.json', 'over_dog')), 200
+    return jsonify({
+        'sniper': _load_predictions_json('predicciones_sniper.json', 'sniper'),
+        'fav_over': _load_predictions_json('predicciones_fav_over.json', 'fav_over'),
+        'goleada': _load_predictions_json('predicciones_goleadas.json', 'goleada'),
+        'over_dog': _load_predictions_json('predicciones_hoy.json', 'over_dog'),
+    }), 200
+
 
 
 @app.route('/api/underdog_stats')

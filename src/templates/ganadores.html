@@ -255,6 +255,9 @@
             <a class="nav-link" href="/estudio"><i class="fa-solid fa-chart-line"></i> Estudio</a>
             <a class="nav-link" href="/explorador"><i class="fa-solid fa-compass"></i> Explorador</a>
             <a class="nav-link" href="/precacheo"><i class="fa-solid fa-clock"></i> Pre-Cacheo</a>
+            {% if is_predictions_view_enabled|default(True) %}
+            <a class="nav-link" href="/predicciones-hoy"><i class="fa-solid fa-bullseye"></i> Predicciones de hoy</a>
+            {% endif %}
             <a class="nav-link active" href="/ganadores"><i class="fa-solid fa-trophy"></i> Ganadores</a>
         </nav>
     </div>
