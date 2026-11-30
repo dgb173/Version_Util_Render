@@ -2029,11 +2029,7 @@
             .pre-context-content-grid.has-inline-table .sofa-inline-column { border-left:0; border-top:1px solid #d7e0e9; }
         }
 
-        @media (max-width: 900px) {
-            .pre-context-panel {
-                min-width: 0 !important;
-                width: 100% !important;
-            }
+        @media (min-width: 769px) and (max-width: 900px) {
             .pre-context-content-grid {
                 width: 100%;
                 overflow-x: auto;
@@ -2060,29 +2056,36 @@
                 border-top: none;
                 padding-top: 0;
             }
+        }
+
+        @media (max-width: 900px) {
+            .pre-context-panel {
+                min-width: 0 !important;
+                width: 100% !important;
+            }
             .pre-context-head {
                 flex-direction: column;
                 align-items: stretch;
-                gap: 8px;
+                gap: 6px;
             }
             .pre-context-actions {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 6px;
+                gap: 5px;
                 width: 100%;
             }
             .pre-context-league-filter {
-                flex: 1 1 auto;
+                flex: 0 1 auto;
                 justify-content: center;
                 font-size: 0.68rem;
-                padding: 4px 6px;
+                padding: 4px 7px;
             }
             .pre-context-copy {
-                width: 100%;
+                flex: 1 1 calc(50% - 4px);
                 text-align: center;
                 justify-content: center;
                 padding: 5px 8px;
-                font-size: 0.72rem;
+                font-size: 0.70rem;
             }
             .last-general-boxes-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2092,8 +2095,8 @@
 
         @media (max-width: 600px) {
             .pre-context-panel {
-                padding: 6px 4px !important;
-                border-radius: 6px;
+                padding: 6px !important;
+                border-radius: 10px;
             }
             .pre-context-head {
                 padding: 6px 8px;
@@ -2102,7 +2105,7 @@
                 font-size: 0.82rem;
             }
             .pre-context-moment-head {
-                padding: 6px 8px;
+                padding: 8px 10px;
             }
             .pre-context-moment-title {
                 font-size: 0.8rem;
@@ -2110,70 +2113,40 @@
             .pre-context-moment-meta {
                 font-size: 0.68rem;
             }
-            .pre-context-content-grid.has-inline-table {
-                grid-template-columns: minmax(480px, 1fr) minmax(480px, 1fr) minmax(340px, .94fr);
-            }
-            .pre-context-content-grid.has-inline-table .pre-context-team-grid { display:contents; }
-            .pre-context-content-grid.has-inline-table .pre-context-team + .pre-context-team { border-left:1px solid #d7e0e9; border-top:0; padding-top:0; }
             .pre-context-team-head {
                 flex-direction: row;
                 flex-wrap: wrap;
                 align-items: center;
                 justify-content: space-between;
                 gap: 6px;
-                padding: 6px 8px;
+                padding: 8px;
             }
             .pre-context-team-title-wrap {
                 min-width: 0;
                 display: flex;
                 align-items: center;
+                flex-wrap: wrap;
                 gap: 6px;
             }
             .pre-context-team-actions {
                 display: flex;
                 align-items: center;
-                gap: 3px;
+                gap: 4px;
                 flex-wrap: wrap;
             }
             .pre-context-team-name {
-                font-size: 0.82rem;
+                font-size: 0.88rem;
             }
+            .pre-context-team-stats-btn,
             .pre-context-team-col3-btn,
             .pre-context-team-mov-btn,
             .pre-context-team-both-btn,
             .pre-context-team-pattern-btn {
                 flex: 0 0 auto;
                 text-align: center;
-                padding: 2px 5px;
-                font-size: 0.62rem;
+                padding: 4px 8px;
+                font-size: 0.68rem;
                 margin: 0;
-            }
-            .pre-context-table-responsive {
-                width: 100% !important;
-                overflow-x: auto !important;
-                -webkit-overflow-scrolling: touch;
-            }
-            .pre-context-table {
-                width: 100% !important;
-                min-width: 500px !important;
-                table-layout: auto !important;
-                font-size: 0.72rem;
-            }
-            .pre-context-table th, .pre-context-table td {
-                padding: 5px 6px !important;
-                white-space: nowrap !important;
-                overflow: visible !important;
-            }
-            .pre-context-col3-btn,
-            .pre-context-mov-btn {
-                min-width: 32px;
-                padding: 2px 5px;
-                font-size: 0.62rem;
-                border-radius: 4px;
-            }
-            .pre-context-both-btn {
-                padding: 2px 4px;
-                font-size: 0.62rem;
             }
             .pre-context-detail-cell {
                 padding: 6px 4px !important;
@@ -2194,9 +2167,9 @@
                 gap: 10px;
             }
             .pre-context-summary {
-                font-size: 0.82rem;
-                padding: 6px;
-                gap: 14px;
+                font-size: 0.74rem;
+                padding: 6px 8px;
+                gap: 8px;
             }
         }
 
@@ -3157,296 +3130,471 @@
             display: none;
         }
 
+        .mobile-prev-toggle-btn {
+            display: none !important;
+        }
+
         /* ========================================================
-           VERSIÓN MÓVIL OPTIMIZADA: TABLA MINI EXCEL (ESTILO PC)
-           Mantiene todas las columnas y funcionalidades de PC
-           pero en formato súper compacto y de lectura rápida
+           VERSIÓN MÓVIL OPTIMIZADA (Samsung / <= 768px)
+           Tarjetas limpias con Local y Visitante juntos (0 scroll horizontal)
+           y Contexto Previo con pestañas + tarjetas estilo Flashscore
            ======================================================== */
         @media (max-width: 768px) {
             .main-content {
-                padding: 4px 6px !important;
+                padding: 6px !important;
             }
 
             .table-zoom-toolbar {
                 display: none !important;
             }
 
-            /* Contenedor responsivo con scroll horizontal táctil suave */
+            /* Cabecera y paginación más compactas para ver partidos de inmediato */
+            .precache-header {
+                margin-bottom: 8px !important;
+                gap: 8px !important;
+            }
+            .precache-primary-controls {
+                grid-template-columns: 38px minmax(0, 1fr) auto !important;
+                gap: 6px !important;
+            }
+            #sidebar-toggle {
+                width: 38px !important;
+                height: 38px !important;
+            }
+            .precache-primary-controls h4 {
+                font-size: 0.95rem !important;
+            }
+            #current-time-badge {
+                font-size: 0.64rem !important;
+                padding: 4px 6px !important;
+            }
+            .precache-view-controls .btn,
+            .precache-header .btn-sm {
+                padding: 6px 10px !important;
+                font-size: 0.74rem !important;
+                min-height: 34px !important;
+            }
+            .precache-bulk-actions {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 6px !important;
+            }
+            .precache-bulk-actions .btn {
+                min-height: 38px !important;
+                padding: 5px 8px !important;
+                font-size: 0.72rem !important;
+            }
+            #pagination-nav-top {
+                margin-bottom: 6px !important;
+            }
+            #pagination-nav-top .page-link {
+                padding: 4px 9px !important;
+                font-size: 0.74rem !important;
+            }
+
+            /* Contenedor sin marco ni scroll horizontal */
             .main-content > .table-responsive {
                 display: block !important;
                 width: 100% !important;
-                overflow-x: auto !important;
+                overflow-x: visible !important;
                 overflow-y: visible !important;
-                -webkit-overflow-scrolling: touch !important;
-                border: 1px solid #cbd5e1 !important;
-                border-radius: 8px !important;
-                background: #ffffff !important;
-                padding: 0 !important;
-                margin: 0 0 12px 0 !important;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
-            }
-
-            /* La tabla mantiene su estructura nativa de tabla Excel */
-            .main-content > .table-responsive > .excel-table {
-                display: table !important;
-                width: 100% !important;
-                min-width: 980px !important;
-                table-layout: auto !important;
-                border-collapse: collapse !important;
-                margin-bottom: 0 !important;
                 border: 0 !important;
-                background: #ffffff !important;
-                font-size: 0.68rem !important;
+                border-radius: 0 !important;
+                background: transparent !important;
+                padding: 0 !important;
+                margin: 0 0 14px 0 !important;
+                box-shadow: none !important;
             }
 
-            /* Cabecera compacta visible y sticky superior */
+            .main-content > .table-responsive > .excel-table {
+                display: block !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                border: 0 !important;
+                margin-bottom: 0 !important;
+                background: transparent !important;
+            }
+
             .main-content .excel-table thead {
-                display: table-header-group !important;
-                position: sticky !important;
-                top: 0 !important;
-                z-index: 10 !important;
-            }
-
-            .main-content .excel-table thead tr {
-                display: table-row !important;
-                background-color: #f1f5f9 !important;
-            }
-
-            .main-content .excel-table thead th {
-                display: table-cell !important;
-                padding: 4px 5px !important;
-                font-size: 0.64rem !important;
-                font-weight: 800 !important;
-                color: #334155 !important;
-                text-align: center !important;
-                vertical-align: middle !important;
-                border: 1px solid #cbd5e1 !important;
-                background-color: #f1f5f9 !important;
-                white-space: nowrap !important;
-                line-height: 1.2 !important;
-            }
-
-            /* Ocultar filtros embebidos en thead en móvil (se usan desde el botón flotante de filtros) */
-            .main-content .excel-table thead th .header-filter,
-            .main-content .excel-table thead th .multiselect-container {
                 display: none !important;
             }
 
-            /* Cuerpo de la tabla */
             .main-content .excel-table tbody {
-                display: table-row-group !important;
-                gap: 0 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 10px !important;
+                width: 100% !important;
             }
 
-            /* Filas normales de partidos: estilo Excel compacto */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) {
-                display: table-row !important;
-                background: #ffffff !important;
-                border: none !important;
-                border-radius: 0 !important;
-                box-shadow: none !important;
+            /* Filas auxiliares (Sin resultados / Patrones) */
+            .main-content .excel-table tbody tr:not([data-match-id]):not(.stats-collapse-row) {
+                display: block;
+                width: 100%;
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 10px;
+                overflow-x: auto;
+            }
+
+            /* Tarjeta de cada partido (Local + Visitante juntos, 0 scroll horizontal) */
+            .main-content .excel-table tbody tr[data-match-id] {
+                display: grid;
+                grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) auto;
+                gap: 5px 6px;
+                width: 100%;
+                padding: 9px 10px;
+                margin: 0;
+                background: #ffffff;
+                border: 1px solid #dbe4ef;
+                border-radius: 12px;
+                box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+                box-sizing: border-box;
+            }
+
+            .main-content .excel-table tbody tr[data-match-id][style*="display: none"],
+            .main-content .excel-table tbody tr[data-match-id][style*="display:none"] {
+                display: none !important;
+            }
+
+            .main-content .excel-table tbody tr[data-match-id] > td {
+                width: auto !important;
+                max-width: none !important;
+                min-width: 0 !important;
+                border: 0 !important;
                 padding: 0 !important;
-                margin: 0 !important;
-                transition: background-color 0.1s ease !important;
-            }
-
-            .main-content .excel-table tbody tr:not(.stats-collapse-row):hover {
-                background-color: #f0f7ff !important;
-            }
-
-            .main-content .excel-table tbody tr:not(.stats-collapse-row):nth-child(even) {
-                background-color: #fbfcfe !important;
-            }
-
-            /* Celdas individuales: compactas y legibles */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td {
-                display: table-cell !important;
-                padding: 3px 5px !important;
-                vertical-align: middle !important;
-                border: 1px solid #e2e8f0 !important;
-                border-radius: 0 !important;
                 background: transparent !important;
-                font-size: 0.68rem !important;
-                line-height: 1.15 !important;
-                overflow-wrap: normal !important;
                 box-shadow: none !important;
+                text-align: left !important;
             }
 
-            /* Desactivar cualquier pseudo-elemento de tarjeta */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td::before,
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td::after {
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(-n+6)::before,
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(14)::before,
+            .main-content .excel-table tbody tr[data-match-id] > td::after {
                 display: none !important;
                 content: none !important;
             }
 
-            /* Celdas específicas */
-            /* 1. Fecha y Liga */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(1) {
-                width: 85px !important;
-                text-align: center !important;
-                padding: 2px 4px !important;
+            /* Fila 1: Checkbox | Hora + Liga + botones | HA + O/U */
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(1) {
+                grid-column: 1 / 2;
+                grid-row: 1;
+                display: flex !important;
+                align-items: center;
+                justify-content: center;
             }
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(1) .badge {
-                font-size: 0.58rem !important;
-                padding: 1px 4px !important;
-            }
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(1) .text-truncate {
-                font-size: 0.56rem !important;
-                max-width: 65px !important;
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(1) input[type="checkbox"] {
+                width: 17px;
+                height: 17px;
+                cursor: pointer;
             }
 
-            /* 2 y 3. Equipos Local y Visitante */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(2),
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(3) {
-                width: 130px !important;
-                max-width: 150px !important;
-                font-size: 0.70rem !important;
-                font-weight: 700 !important;
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(2) {
+                grid-column: 2 / 4;
+                grid-row: 1;
+                display: flex !important;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 4px 6px;
             }
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(2) > div:first-child,
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(3) > div:first-child {
-                font-size: 0.72rem !important;
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(2) .badge {
+                font-size: 0.68rem !important;
                 font-weight: 800 !important;
+                padding: 3px 6px !important;
+                background-color: #1e293b !important;
+                border-radius: 5px !important;
+            }
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(2) > div {
+                margin-top: 0 !important;
+                gap: 5px !important;
+            }
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(2) .text-truncate {
+                font-size: 0.72rem !important;
+                font-weight: 700 !important;
+                color: #334155 !important;
+                max-width: 165px !important;
+            }
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(2) .liga-hide-btn,
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(2) .liga-fav-btn,
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(2) .liga-neutral-btn {
+                font-size: 0.78rem !important;
+                padding: 2px 5px !important;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            /* HA y O/U en píldora destacada arriba derecha */
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(5) {
+                grid-column: 4 / 5;
+                grid-row: 1;
+                display: flex !important;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                text-align: center !important;
+                background: #ecfdf5 !important;
+                border: 1px solid #86efac !important;
+                border-radius: 8px !important;
+                padding: 3px 8px !important;
+                min-width: 54px !important;
+                font-size: 0.86rem !important;
+                font-weight: 900 !important;
+                color: #065f46 !important;
                 line-height: 1.15 !important;
             }
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(2) .team-cell-league-stats,
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(3) .team-cell-league-stats {
-                font-size: 0.56rem !important;
-                line-height: 1.1 !important;
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(5) > div {
+                font-size: 0.68rem !important;
+                font-weight: 800 !important;
+                color: #0369a1 !important;
                 margin-top: 1px !important;
             }
 
-            /* 4. Hándicap Asiático y O/U */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(4) {
-                width: 60px !important;
-                text-align: center !important;
-                font-size: 0.76rem !important;
-                font-weight: 800 !important;
-                background-color: #f0fdf4 !important;
-            }
-
-            /* 5. FT (Marcador) */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(5) {
-                width: 60px !important;
-                text-align: center !important;
-                font-size: 0.80rem !important;
-                font-weight: 800 !important;
-            }
-
-            /* 6 y 7. Precedentes Prev Home & Prev Away */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(6),
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(7) {
-                display: table-cell !important;
-                width: 95px !important;
-                font-size: 0.64rem !important;
-                padding: 2px 4px !important;
-            }
-
-            /* 8 y 9. H2H Estadio & H2H General */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(8),
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(9) {
-                display: table-cell !important;
-                width: 75px !important;
-                text-align: center !important;
-                font-size: 0.64rem !important;
-                padding: 2px 4px !important;
-            }
-
-            /* 10. H2H Col3 (Espejo) */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(10) {
-                display: table-cell !important;
-                width: 95px !important;
-                font-size: 0.64rem !important;
-                padding: 2px 4px !important;
-            }
-
-            /* 11 y 12. Indirectas */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(11),
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(12) {
-                display: table-cell !important;
-                width: 85px !important;
-                font-size: 0.62rem !important;
-                padding: 2px 4px !important;
-            }
-
-            /* 13. Columna de Acciones */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(13) {
-                display: table-cell !important;
-                width: 90px !important;
-                text-align: center !important;
-                vertical-align: middle !important;
-                padding: 2px 4px !important;
-                white-space: nowrap !important;
-                background: transparent !important;
+            /* Fila 2 y 3: LOCAL Y VISITANTE JUNTOS EN UN ÚNICO BLOQUE COMPACTO */
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(3) {
+                grid-column: 1 / -1;
+                grid-row: 2;
+                display: flex !important;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 2px 6px;
+                padding: 7px 10px !important;
+                background: #f8fbff !important;
                 border: 1px solid #e2e8f0 !important;
+                border-left: 4px solid #2563eb !important;
+                border-bottom: 1px dashed #cbd5e1 !important;
+                border-radius: 9px 9px 0 0 !important;
             }
 
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(13) .d-flex {
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(4) {
+                grid-column: 1 / -1;
+                grid-row: 3;
+                display: flex !important;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 2px 6px;
+                padding: 7px 10px !important;
+                margin-top: -5px !important;
+                background: #fffafa !important;
+                border: 1px solid #e2e8f0 !important;
+                border-top: 0 !important;
+                border-left: 4px solid #dc2626 !important;
+                border-radius: 0 0 9px 9px !important;
+            }
+
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(3) > div:first-child,
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(4) > div:first-child {
+                font-size: 0.92rem !important;
+                font-weight: 900 !important;
+                line-height: 1.2 !important;
+                overflow-wrap: anywhere;
+            }
+
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(3) > .fw-bold.text-dark,
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(4) > .fw-bold.text-dark {
+                font-size: 0.70rem !important;
+                font-weight: 800 !important;
+                margin-top: 0 !important;
+                background: #e2e8f0;
+                color: #0f172a !important;
+                padding: 1px 5px;
+                border-radius: 4px;
+                line-height: 1.2;
+            }
+
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(3) .team-cell-league-stats,
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(4) .team-cell-league-stats {
+                flex: 1 0 100%;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 2px 8px;
+                margin-top: 4px !important;
+                font-size: 0.68rem !important;
+                line-height: 1.25 !important;
+            }
+            .main-content .excel-table tbody tr[data-match-id] .team-cell-league-row {
+                white-space: normal !important;
+                flex-wrap: wrap;
+                gap: 2px 4px;
+            }
+            .main-content .excel-table tbody tr[data-match-id] .team-cell-league-label {
+                min-width: 28px;
+            }
+            .main-content .excel-table tbody tr[data-match-id] .team-cell-league-empty {
+                grid-column: 1 / -1;
+            }
+
+            /* Fila 4: Marcador FT (oculto si es ?:? para no ocupar sitio) */
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(6) {
+                grid-column: 1 / -1;
+                grid-row: 4;
+                display: flex !important;
+                align-items: center;
+                justify-content: center;
+                text-align: center !important;
+                padding: 4px 8px !important;
+                background: #f8fafc !important;
+                border: 1px solid #e2e8f0 !important;
+                border-radius: 7px !important;
+                font-size: 0.84rem !important;
+                font-weight: 800 !important;
+            }
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(6).is-ft-empty {
+                display: none !important;
+            }
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(6) > div {
+                flex-direction: row !important;
+                align-items: center !important;
+                gap: 8px !important;
+            }
+
+            /* Fila 5: Barra de acciones rápida a 1 toque */
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(14) {
+                grid-column: 1 / -1;
+                grid-row: 5;
+                display: block !important;
+                padding-top: 5px !important;
+                border-top: 1px solid #f1f5f9 !important;
+            }
+
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(14) .d-flex {
                 display: flex !important;
                 align-items: center !important;
-                justify-content: center !important;
-                gap: 3px !important;
-                width: auto !important;
+                justify-content: space-between !important;
+                gap: 6px !important;
+                width: 100% !important;
+                flex-wrap: nowrap !important;
             }
 
-            /* Botones de acción súper compactos (26px) */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(13) .table-action-btn,
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(13) .btn {
-                width: 26px !important;
-                height: 26px !important;
-                min-width: 26px !important;
-                min-height: 26px !important;
-                border-radius: 50% !important;
-                padding: 0 !important;
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(14) .btn[title="Ver Estadísticas"] {
+                flex: 1 1 auto !important;
+                width: auto !important;
+                min-width: 0 !important;
+                height: 38px !important;
+                min-height: 38px !important;
+                border-radius: 9px !important;
+                padding: 0 10px !important;
+                background: linear-gradient(135deg, #16a34a, #15803d) !important;
+                color: #ffffff !important;
+                border: none !important;
+                font-size: 0.78rem !important;
+                font-weight: 800 !important;
+                gap: 6px !important;
+                box-shadow: 0 2px 5px rgba(22, 163, 74, 0.25) !important;
+            }
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(14) .btn[title="Ver Estadísticas"]::after {
+                content: 'Analizar';
+                display: inline !important;
+                font-weight: 800;
+                letter-spacing: 0.01em;
+            }
+
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(14) .mobile-prev-toggle-btn {
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                font-size: 11px !important;
-                flex: 0 0 26px !important;
+                gap: 4px !important;
+                flex: 0 0 auto !important;
+                width: auto !important;
+                min-width: 0 !important;
+                height: 38px !important;
+                min-height: 38px !important;
+                padding: 0 10px !important;
+                border-radius: 9px !important;
+                font-size: 0.72rem !important;
+                font-weight: 800 !important;
+                white-space: nowrap !important;
+                margin: 0 !important;
+            }
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(14) .mobile-prev-toggle-btn.is-open {
+                background: #0284c7 !important;
+                color: #ffffff !important;
+                border-color: #0284c7 !important;
+            }
+
+            .main-content .excel-table tbody tr[data-match-id] > td:nth-child(14) .table-action-btn:not([title="Ver Estadísticas"]) {
+                width: 38px !important;
+                height: 38px !important;
+                min-width: 38px !important;
+                min-height: 38px !important;
+                border-radius: 9px !important;
+                padding: 0 !important;
+                font-size: 13px !important;
+                flex: 0 0 38px !important;
                 margin: 0 !important;
             }
 
-            /* Botón de Estadísticas en móvil: diseño limpio y visible */
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(13) .btn[title="Ver Estadísticas"] {
-                background: #16a34a !important;
-                color: #ffffff !important;
-                border: none !important;
-                box-shadow: 0 1px 4px rgba(22, 163, 74, 0.3) !important;
-            }
-
-            .main-content .excel-table tbody tr:not(.stats-collapse-row) > td:nth-child(13) .btn[title="Ver Estadísticas"]::after {
+            /* Previas, H2H e Indirectas: ocultas por defecto, desplegables al tocar "Previas" */
+            .main-content .excel-table tbody tr[data-match-id]:not(.mobile-prev-open) > td:nth-child(n+7):nth-child(-n+13) {
                 display: none !important;
-                content: none !important;
             }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(n+7):nth-child(-n+13) {
+                display: block !important;
+                padding: 6px 8px !important;
+                background: #f8fafc !important;
+                border: 1px solid #e2e8f0 !important;
+                border-radius: 8px !important;
+                font-size: 0.72rem !important;
+                line-height: 1.25 !important;
+            }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(n+7):nth-child(-n+13)::before {
+                display: block;
+                font-size: 0.58rem;
+                font-weight: 900;
+                letter-spacing: 0.04em;
+                color: #475569;
+                text-transform: uppercase;
+                margin-bottom: 3px;
+                padding-bottom: 2px;
+                border-bottom: 1px solid #e2e8f0;
+            }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(7) { grid-column: 1 / 3; grid-row: 6; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(7)::before { content: 'Prev Local'; color: #1d4ed8; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(8) { grid-column: 3 / 5; grid-row: 6; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(8)::before { content: 'Prev Visitante'; color: #b91c1c; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(9) { grid-column: 1 / 3; grid-row: 7; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(9)::before { content: 'H2H Estadio'; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(10) { grid-column: 3 / 5; grid-row: 7; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(10)::before { content: 'H2H General'; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(11) { grid-column: 1 / -1; grid-row: 8; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(11)::before { content: 'H2H Col3'; color: #b45309; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(12) { grid-column: 1 / 3; grid-row: 9; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(12)::before { content: 'Ind. Local'; color: #0369a1; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(13) { grid-column: 3 / 5; grid-row: 9; }
+            .main-content .excel-table tbody tr[data-match-id].mobile-prev-open > td:nth-child(13)::before { content: 'Ind. Visitante'; color: #0369a1; }
 
-            /* Botoncito "Stats" dentro de celdas (FT, Precedentes, H2H, Indirectas) */
+            /* Botoncito "Stats" dentro de celdas */
             .pre-cell-quick-stats-btn {
-                font-size: 0.52rem !important;
-                padding: 1px 4px !important;
-                line-height: 1.1 !important;
-                border-radius: 3px !important;
-                margin-top: 1px !important;
+                font-size: 0.60rem !important;
+                padding: 2px 6px !important;
+                line-height: 1.15 !important;
+                border-radius: 4px !important;
+                margin-top: 2px !important;
                 display: inline-flex !important;
                 align-items: center !important;
-                gap: 2px !important;
+                gap: 3px !important;
                 cursor: pointer !important;
             }
 
-            /* Fila Desplegable de Contexto Previo (Image 2) */
+            /* Fila Desplegable de Contexto Previo a pantalla completa */
             .main-content .excel-table tbody tr.stats-collapse-row {
                 display: none !important;
-                margin-top: -6px !important;
-                margin-bottom: 12px !important;
+                margin: 0 !important;
                 padding: 0 !important;
-                border: 1px solid #93c5fd !important;
-                border-radius: 12px !important;
-                background: #ffffff !important;
-                box-shadow: 0 4px 16px rgba(59, 130, 246, 0.12) !important;
-                overflow: hidden !important;
             }
 
             .main-content .excel-table tbody tr.stats-collapse-row.is-open {
                 display: block !important;
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 1085;
+                width: 100vw !important;
+                height: 100dvh !important;
+                margin: 0 !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                background: #f1f5f9 !important;
+                overflow-y: auto !important;
+                overscroll-behavior: contain;
+                box-shadow: none !important;
             }
 
             .main-content .excel-table tbody tr.stats-collapse-row > td {
@@ -3462,47 +3610,27 @@
                 display: none !important;
             }
 
-            .main-content .stats-mobile-grid {
-                display: grid !important;
-                grid-template-columns: minmax(0, 1fr);
-                gap: 8px !important;
-                padding: 10px !important;
-            }
-
-            .main-content .stats-mobile-grid > div {
-                min-width: 0 !important;
-            }
-
-            .main-content .stats-collapse-row .pre-match-context {
-                margin: 8px !important;
-            }
-
             .main-content .stats-collapse-row .collapse,
             .main-content .stats-collapse-row .collapse > div {
                 min-width: 0 !important;
                 max-width: 100% !important;
-                overflow: hidden !important;
+                overflow: visible !important;
             }
 
-            .main-content .stats-collapse-row .pre-context-panel {
-                width: auto !important;
+            .main-content .stats-collapse-row .collapse > div {
+                padding: 0 0 calc(24px + env(safe-area-inset-bottom)) !important;
+                background: #f1f5f9 !important;
+            }
+
+            .main-content .stats-mobile-grid {
+                display: grid !important;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 6px !important;
+                padding: 6px !important;
+            }
+
+            .main-content .stats-mobile-grid > div {
                 min-width: 0 !important;
-                max-width: calc(100% - 16px) !important;
-                margin: 8px !important;
-            }
-
-            .main-content .stats-collapse-row .pre-context-head {
-                flex-wrap: wrap;
-            }
-
-            .main-content .stats-collapse-row .pre-context-team-grid {
-                grid-template-columns: repeat(2, minmax(520px, 1fr));
-                min-width: 1048px;
-            }
-
-            .main-content .stats-collapse-row .pre-context-team + .pre-context-team {
-                border-left: 1px solid #d7e0e9;
-                border-top: 0;
             }
 
             .mobile-cards-container {
@@ -3563,123 +3691,232 @@
                 max-width: none !important;
             }
 
-            /* Fila de partido compacta optimizada arriba */
-
-/* Panel de Contexto Previo en Móvil (Imagen 2 optimizada) */
-            .main-content .excel-table tbody tr.stats-collapse-row.is-open {
-                position: fixed !important;
-                inset: 0 !important;
-                z-index: 1085;
-                width: 100vw !important;
-                height: 100dvh !important;
-                margin: 0 !important;
-                border: 0 !important;
-                border-radius: 0 !important;
-                background: #f1f5f9 !important;
-                overflow-y: auto !important;
-                overscroll-behavior: contain;
-                box-shadow: none !important;
-            }
-
-            .main-content .stats-collapse-row .collapse > div {
-                padding: 0 0 calc(24px + env(safe-area-inset-bottom)) !important;
-                background: #f1f5f9 !important;
-                overflow: visible !important;
-            }
-
             .mobile-detail-toolbar {
                 position: sticky;
                 top: 0;
-                z-index: 10;
+                z-index: 20;
                 display: grid;
-                grid-template-columns: 44px minmax(0, 1fr) 44px;
+                grid-template-columns: 42px minmax(0, 1fr) 42px;
                 align-items: center;
-                min-height: calc(56px + env(safe-area-inset-top));
-                padding: env(safe-area-inset-top) 8px 0;
+                min-height: calc(50px + env(safe-area-inset-top));
+                padding: env(safe-area-inset-top) 8px 4px;
                 color: #fff;
                 background: #0f172a;
                 box-shadow: 0 2px 10px rgba(15, 23, 42, .25);
             }
 
             .mobile-detail-back {
-                width: 40px;
-                height: 40px;
+                width: 38px;
+                height: 38px;
                 border: 0;
                 border-radius: 50%;
                 color: #fff;
-                background: rgba(255,255,255,.15);
+                background: rgba(255,255,255,.16);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 1.1rem;
+                font-size: 1rem;
                 cursor: pointer;
             }
 
             .mobile-detail-title {
                 min-width: 0;
-                padding: 4px 8px;
+                padding: 2px 6px;
                 text-align: center;
                 font-size: .84rem;
                 font-weight: 900;
                 line-height: 1.25;
             }
 
-            /* Mantener tablas lado a lado con scroll horizontal en Contexto Previo */
-            .pre-context-mobile-tabs {
-                display: none !important;
-            }
-
+            /* Panel Contexto Previo en Móvil: pestañas + tarjetas Flashscore sin corte */
+            .main-content .stats-collapse-row .pre-context-panel,
             .pre-context-panel {
-                padding: 8px 6px !important;
-                margin: 6px !important;
+                width: auto !important;
+                min-width: 0 !important;
+                max-width: calc(100% - 10px) !important;
+                margin: 5px !important;
+                padding: 6px !important;
+                border-radius: 10px !important;
             }
 
-            .pre-context-content-grid {
+            .main-content .stats-collapse-row .pre-context-head,
+            .pre-context-head {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 6px;
+                padding: 6px 8px;
+            }
+
+            .pre-context-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 5px;
+                width: 100%;
+            }
+
+            .pre-context-league-filter,
+            .pre-context-standings-btn {
+                flex: 0 1 auto !important;
+                font-size: 0.68rem !important;
+                padding: 4px 8px !important;
+                min-height: 28px;
+                border-radius: 7px !important;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+            }
+
+            .pre-context-copy {
+                flex: 1 1 calc(50% - 4px) !important;
+                width: auto !important;
+                min-height: 34px;
+                padding: 6px 6px !important;
+                font-size: 0.68rem !important;
+                justify-content: center;
+                text-align: center;
+            }
+
+            .pre-context-moment-head {
+                padding: 8px 10px !important;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 6px;
+            }
+            .pre-context-full-open {
+                position: static !important;
+                margin-left: auto;
+                padding: 4px 8px !important;
+                font-size: 0.68rem !important;
+            }
+
+            /* Pestañas Local / Visitante / Ambos visibles y fijas al hacer scroll */
+            .pre-context-mobile-tabs {
+                display: flex !important;
+                gap: 6px !important;
+                padding: 6px 8px !important;
+                background: #f8fafc !important;
+                border-bottom: 1px solid #e2e8f0 !important;
+                position: sticky !important;
+                top: calc(50px + env(safe-area-inset-top)) !important;
+                z-index: 15 !important;
+            }
+            .pre-context-mobile-tabs .mobile-tab-btn {
+                flex: 1 1 0 !important;
+                min-width: 0;
+                min-height: 36px !important;
+                padding: 5px 6px !important;
+                font-size: 0.74rem !important;
+                font-weight: 800 !important;
+                border-radius: 8px !important;
+                white-space: nowrap !important;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .pre-context-content-grid,
+            .pre-context-content-grid.has-inline-table,
+            .pre-context-team-scroll,
+            .main-content .stats-collapse-row .pre-context-content-grid.has-inline-table .pre-context-team-grid,
+            .pre-context-content-grid:not(.has-inline-table) .pre-context-team-grid,
+            .main-content .stats-collapse-row .pre-context-team-grid,
+            .pre-context-team-grid {
+                display: flex !important;
+                flex-direction: column !important;
                 width: 100% !important;
-                overflow-x: auto !important;
-                -webkit-overflow-scrolling: touch;
+                min-width: 0 !important;
+                overflow-x: visible !important;
+                gap: 8px !important;
+            }
+
+            .pre-context-team {
+                width: 100% !important;
+                min-width: 0 !important;
+                border-left: 0 !important;
+            }
+            .pre-context-team + .pre-context-team {
+                border-left: 0 !important;
+                border-top: 2px solid #cbd5e1 !important;
+                padding-top: 8px !important;
+                margin-top: 4px !important;
+            }
+
+            .sofa-inline-column {
+                width: 100% !important;
+                min-width: 0 !important;
+                border-left: 0 !important;
+                border-top: 1px solid #cbd5e1 !important;
             }
 
             .pre-context-table-responsive {
-                display: block !important;
-                overflow-x: auto !important;
-                -webkit-overflow-scrolling: touch;
+                display: none !important;
             }
 
             .pre-context-mobile-list {
-                display: none !important;
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 8px !important;
+                padding: 6px 2px !important;
+            }
+
+            .pre-context-team-head {
+                padding: 8px !important;
+                gap: 6px !important;
+            }
+            .pre-context-team-actions {
+                gap: 4px !important;
+            }
+            .pre-context-team-actions button {
+                min-height: 30px !important;
+                padding: 4px 8px !important;
+                font-size: 0.68rem !important;
+            }
+            .pre-context-summary {
+                padding: 6px 8px !important;
+                font-size: 0.72rem !important;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+
+            .mismarcadores-match-card {
+                padding: 9px 10px !important;
+                border-radius: 10px !important;
+                gap: 6px !important;
+            }
+            .mm-team-row {
+                font-size: 0.84rem !important;
+                min-width: 0;
+            }
+            .mm-team-name {
+                min-width: 0;
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+                line-height: 1.25 !important;
+            }
+            .mm-team-score {
+                font-size: 0.96rem !important;
+                font-weight: 900 !important;
+                flex-shrink: 0;
+            }
+            .mm-actions-bar {
+                gap: 5px !important;
+                padding-top: 6px !important;
+            }
+            .mm-btn {
+                min-height: 32px !important;
+                padding: 4px 8px !important;
+                font-size: 0.68rem !important;
+                border-radius: 6px !important;
             }
 
             .pre-context-stats-btn,
             .pre-context-col3-btn,
             .pre-context-mov-btn {
-                min-height: 28px !important;
-                padding: 3px 6px !important;
-                font-size: .65rem !important;
+                min-height: 32px !important;
+                padding: 4px 8px !important;
+                font-size: .68rem !important;
                 font-weight: 900 !important;
-            }
-
-            .pre-context-content-grid.has-inline-table {
-                grid-template-columns: minmax(480px, 1fr) minmax(480px, 1fr) minmax(340px, .94fr) !important;
-            }
-
-            .main-content .stats-collapse-row .pre-context-content-grid.has-inline-table .pre-context-team-grid {
-                display: contents !important;
-                min-width: 0 !important;
-            }
-
-            .pre-context-content-grid:not(.has-inline-table) .pre-context-team-grid {
-                display: grid !important;
-                grid-template-columns: repeat(2, minmax(520px, 1fr)) !important;
-                min-width: 1048px !important;
-                gap: 0 !important;
-            }
-
-            .pre-context-team + .pre-context-team {
-                border-left: 1px solid #d7e0e9 !important;
-                border-top: none !important;
-                padding-top: 0 !important;
-                margin-top: 0 !important;
             }
 
             .pre-context-detail-container {
@@ -3688,7 +3925,19 @@
 
             .pre-context-detail-slot {
                 width: 100% !important;
-                margin-bottom: 8px !important;
+                margin-bottom: 6px !important;
+            }
+
+            .match-stats-table > tbody > tr > td:first-child,
+            .match-stats-table > tbody > tr > td:last-child {
+                width: 19% !important;
+                font-size: .75rem !important;
+            }
+            .match-stats-table > tbody > tr > td:nth-child(2) {
+                width: 62% !important;
+                font-size: .68rem !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere;
             }
 
             body.mobile-detail-open { overflow: hidden !important; }
@@ -3705,10 +3954,10 @@
             {% if not app_precacheo_only|default(False) %}
             <a class="nav-link" href="/estudio"><i class="fa-solid fa-chart-line"></i> Estudio</a>
             <a class="nav-link" href="/explorador"><i class="fa-solid fa-compass"></i> Explorador</a>
-            <a class="nav-link" href="/explorador/fases-previas-uefa"><i class="fa-solid fa-earth-europe"></i> Fases previas UEFA</a>
             {% if is_predictions_view_enabled|default(True) %}
             <a class="nav-link" href="/predicciones-hoy"><i class="fa-solid fa-bullseye"></i> Predicciones de hoy</a>
             {% endif %}
+            <a class="nav-link" href="/explorador/fases-previas-uefa"><i class="fa-solid fa-earth-europe"></i> Fases previas UEFA</a>
             {% endif %}
             <a class="nav-link active" href="/precacheo"><i class="fa-solid fa-clock"></i> Pre-Cacheo</a>
             <a class="nav-link" href="/seguimiento-liga"><i class="fa-solid fa-building-columns"></i> Radar de Liga</a>
@@ -3793,6 +4042,53 @@
                     <i class="fa-solid fa-file-lines me-1"></i> Fichas Resumen (.txt)
                     <span id="download-summary-txt-badge" class="badge bg-info text-dark ms-1 d-none">0</span>
                 </button>
+                {% if is_local_predictions_enabled|default(False) %}
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-primary btn-sm dropdown-toggle" id="btn-over-dog-picks"
+                        data-bs-toggle="dropdown" aria-expanded="false"
+                        title="Generar selección Francotirador Élite (6 capas) o Over + No Favorito excluyendo ligas U19/juveniles">
+                        <i class="fa-solid fa-crosshairs me-1"></i> Francotirador / Top Picks
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li>
+                            <button type="button" class="dropdown-item fw-semibold" onclick="triggerLocalOverDogGeneration('precacheo_upcoming', this, 'sniper')">
+                                <i class="fa-solid fa-crosshairs text-primary me-2"></i>Francotirador Élite v2 · Todo Pre-Cacheo (sin U19)
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item fw-semibold" onclick="triggerLocalOverDogGeneration('precacheo_upcoming', this, 'fav_over')">
+                                <i class="fa-solid fa-crown text-success me-2"></i>Favorito Top + Over · Todos los AH (sin U19)
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item fw-semibold" onclick="triggerLocalOverDogGeneration('precacheo_upcoming', this, 'goleada')">
+                                <i class="fa-solid fa-fire text-danger me-2"></i>Posible Goleada · 0.25–1.75 sin sesgo AH (sin U19)
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item small" onclick="triggerLocalOverDogGeneration('precacheo_hoy', this, 'over_dog')">
+                                <i class="fa-solid fa-bolt text-warning me-2"></i>Over + No Favorito v2 · Pre-Cacheo hoy (sin U19)
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <button type="button" class="dropdown-item fw-bold text-primary" onclick="triggerLocalOverDogGeneration('precacheo_upcoming', this, 'all')">
+                                <i class="fa-solid fa-layer-group me-2"></i>Generar los 4 Apartados · Todo Pre-Cacheo
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item fw-semibold" onclick="triggerLocalOverDogGeneration('filtered', this, 'sniper')">
+                                <i class="fa-solid fa-filter text-success me-2"></i>Francotirador Élite v2 · Filtrados / marcados
+                            </button>
+                        </li>
+                        <li>
+                            <a class="dropdown-item" href="/predicciones-hoy" target="_blank">
+                                <i class="fa-solid fa-arrow-up-right-from-square text-secondary me-2"></i>Abrir Centro de Predicciones
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                {% endif %}
                 <span class="small text-muted" id="download-cards-status"></span>
                 <button class="btn btn-outline-success btn-sm" id="btn-import-github-precache" onclick="importFinishedFromGithub(this)"
                     title="Sincronizar e importar los últimos partidos analizados por GitHub a tu SQLite local">
@@ -4363,6 +4659,9 @@
             const useMobilePanel = window.matchMedia('(max-width: 768px)').matches;
 
             if (!useMobilePanel) {
+                document.querySelectorAll('.pre-context-team').forEach(teamEl => {
+                    teamEl.style.display = '';
+                });
                 mobileFilterOrigins.forEach(({ marker, field, element }) => {
                     if (marker.parentNode) marker.parentNode.insertBefore(element, marker);
                     marker.remove();
@@ -4410,6 +4709,16 @@
         } else {
             if (typeof initStaticMultiSelectFilters === 'function') initStaticMultiSelectFilters();
             syncResponsiveFilterControls();
+        }
+
+        function toggleMobileRowPreviews(btn, event) {
+            if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+            const tr = btn?.closest('tr[data-match-id]');
+            if (!tr) return;
+            const isOpen = tr.classList.toggle('mobile-prev-open');
+            btn.classList.toggle('is-open', isOpen);
+            const label = btn.querySelector('span');
+            if (label) label.textContent = isOpen ? 'Ocultar' : 'Previas';
         }
 
         // --- Mobile Filters Functions ---
@@ -5043,10 +5352,9 @@
                 return;
             }
             try {
-                const res = await fetch('/api/ligas_favoritas_completo');
+                const res = await fetch('/api/ligas_favoritas_completo', { cache: 'no-store' });
                 const data = await res.json();
                 ligasFavoritas = data.favoritas || [];
-                ligasOcultas = data.ocultas || [];
                 ligasOcultas = data.ocultas || [];
                 favoritasNombres = data.favoritas_nombres || [];
                 ocultasNombres = data.ocultas_nombres || [];
@@ -5094,32 +5402,53 @@
             return false;
         }
 
-        // Verificar si una liga está oculta
-        function isLigaOculta(leagueName) {
-            // Validación: si no hay nombre, no está oculta
-            if (!leagueName || leagueName.trim() === '' || leagueName === 'N/A') {
-                return false;
-            }
+        // Verificar si una liga está oculta (coincidencia exacta normalizada por nombre o ID)
+        function isLigaOculta(leagueName, leagueId = null) {
+            const nombreNorm = String(leagueName || '').trim().toLowerCase();
+            const hasValidName = !!nombreNorm && nombreNorm !== 'n/a' && nombreNorm !== '-';
+            const idNorm = (leagueId !== undefined && leagueId !== null && String(leagueId).trim() !== '')
+                ? String(leagueId).trim()
+                : '';
 
-            const nombreNorm = leagueName.toLowerCase().trim();
-
-            if (ocultasNombres && ocultasNombres.length > 0) {
+            if (hasValidName && Array.isArray(ocultasNombres) && ocultasNombres.length > 0) {
                 const found = ocultasNombres.some(n => {
                     if (!n) return false;
-                    const nNorm = n.toLowerCase().trim();
-                    return nNorm === nombreNorm || nombreNorm.includes(nNorm) || nNorm.includes(nombreNorm);
+                    return String(n).trim().toLowerCase() === nombreNorm;
                 });
                 if (found) return true;
             }
 
-            if (ligasOcultas && ligasOcultas.length > 0) {
+            if (Array.isArray(ligasOcultas) && ligasOcultas.length > 0) {
                 const found = ligasOcultas.some(l => {
-                    if (!l || !l.nombre) return false;
-                    return l.nombre.toLowerCase().trim() === nombreNorm;
+                    if (!l) return false;
+                    if (idNorm && l.id !== undefined && l.id !== null && String(l.id).trim() === idNorm) {
+                        return true;
+                    }
+                    if (!hasValidName) return false;
+                    const lName = String(l.nombre || '').trim().toLowerCase();
+                    const lShort = String(l.short || '').trim().toLowerCase();
+                    return (lName && lName === nombreNorm) || (lShort && lShort === nombreNorm);
                 });
                 if (found) return true;
             }
 
+            return false;
+        }
+
+        function isMatchLigaOculta(m) {
+            if (!m || typeof m !== 'object') return false;
+            const pc = (typeof precacheoData !== 'undefined' && m.id) ? precacheoData[m.id] : null;
+            const leagueId = pc?.league_id ?? m?.league_id ?? pc?.pre_match_context?.current?.league_id ?? null;
+            const candidates = [
+                pc?.league_name,
+                m?.league,
+                m?.league_name,
+                pc?.pre_match_context?.current?.league_name
+            ];
+            for (const name of candidates) {
+                if (name && name !== 'N/A' && isLigaOculta(name, leagueId)) return true;
+            }
+            if (leagueId !== null && leagueId !== undefined && isLigaOculta('', leagueId)) return true;
             return false;
         }
 
@@ -5348,7 +5677,10 @@
 
         // Ocultar liga permanentemente (no quiero ver nunca)
         async function ocultarLiga(leagueName, rowElement) {
-            if (!confirm(`¿Ocultar "${leagueName}" permanentemente?\n\nPuedes restaurarla desde la página "Ligas Favoritas".`)) {
+            const cleanName = String(leagueName || '').trim();
+            if (!cleanName) return;
+
+            if (!confirm(`¿Ocultar "${cleanName}" permanentemente?\n\nPuedes restaurarla desde la página "Ligas Favoritas".`)) {
                 return;
             }
 
@@ -5357,29 +5689,31 @@
                 const hideRes = await fetch('/api/ligas_ocultas_nombre', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ nombre: leagueName })
+                    body: JSON.stringify({ nombre: cleanName })
                 });
 
                 if (hideRes.ok) {
-                    // Añadir a ocultas localmente
-                    ocultasNombres.push(leagueName.toLowerCase());
+                    const lowerName = cleanName.toLowerCase();
+                    // Añadir a ocultas localmente sin duplicados
+                    if (!ocultasNombres.some(n => String(n || '').trim().toLowerCase() === lowerName)) {
+                        ocultasNombres.push(lowerName);
+                    }
                     // Quitar de favoritas si estaba
-                    favoritasNombres = favoritasNombres.filter(n => n !== leagueName.toLowerCase());
+                    favoritasNombres = favoritasNombres.filter(n => String(n || '').trim().toLowerCase() !== lowerName);
 
-                    // Ocultar todas las filas con esta liga
-                    document.querySelectorAll(`tr[data-league]`).forEach(row => {
-                        const rowLeague = row.getAttribute('data-league') || '';
-                        if (rowLeague.toLowerCase() === leagueName.toLowerCase() ||
-                            rowLeague.toLowerCase().includes(leagueName.toLowerCase()) ||
-                            leagueName.toLowerCase().includes(rowLeague.toLowerCase())) {
-                            row.style.display = 'none';
-                        }
-                    });
+                    // Actualizar desplegable de ligas, paginación y filtros visuales inmediatamente
+                    populateLeagueFilters(totalFilteredMatches);
+                    renderTableWithPagination();
+                    applyFiltersVisually();
 
-                    console.log('Liga ocultada:', leagueName);
+                    console.log('Liga ocultada:', cleanName);
+                } else {
+                    const errData = await hideRes.json().catch(() => ({}));
+                    alert('No se pudo ocultar la liga: ' + (errData.error || `HTTP ${hideRes.status}`));
                 }
             } catch (err) {
                 console.error('Error ocultando liga:', err);
+                alert('Error de conexión al ocultar la liga.');
             }
         }
 
@@ -6369,9 +6703,10 @@
                             specialist_picks: precacheoData[rowId].specialist_picks
                         };
                     });
+                    const paginationMatches = getMatchesForCurrentLeagueFilter();
                     const start = (currentPage - 1) * itemsPerPage;
                     const end = start + itemsPerPage;
-                    renderTable(totalFilteredMatches.slice(start, end));
+                    renderTable(paginationMatches.slice(start, end));
                     applyFiltersVisually();
                 }
             } catch (err) {
@@ -8187,11 +8522,14 @@
 
         function getMatchLeagueName(match) {
             if (!match || typeof match !== 'object') return '';
-            return String(match.league || match.league_name || '').trim();
+            const pc = (typeof precacheoData !== 'undefined' && match.id) ? precacheoData[match.id] : null;
+            const pcLeague = (pc && pc.league_name && pc.league_name !== 'N/A') ? String(pc.league_name).trim() : '';
+            return pcLeague || String(match.league || match.league_name || '').trim();
         }
 
         function populateLeagueFilters(matches) {
             const leagues = Array.from(new Set((matches || [])
+                .filter(m => !isMatchLigaOculta(m))
                 .map(getMatchLeagueName)
                 .filter(Boolean)))
                 .sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
@@ -8227,6 +8565,11 @@
             // 0. Excluir partidos sin Hándicap Asiático válido (HA no disponible, '-' o vacío)
             const rawAh = m.handicap ?? m.ah ?? pc?.main_match_odds?.ah_linea ?? pc?.handicap;
             if (rawAh === null || rawAh === undefined || String(rawAh).trim() === '' || String(rawAh).trim() === '-' || String(rawAh).trim() === 'N/A' || isNaN(parseFloat(String(rawAh).replace(',', '.')))) {
+                return false;
+            }
+
+            // 0b. Excluir ligas ocultas permanentemente
+            if (isMatchLigaOculta(m)) {
                 return false;
             }
 
@@ -8510,6 +8853,13 @@
             rows.forEach(row => {
                 let show = true;
                 const matchId = row.getAttribute('data-match-id');
+
+                // Filtro: Ligas ocultas permanentemente
+                const rowLeagueAttr = row.getAttribute('data-league') || '';
+                const rowMatchObj = totalFilteredMatches.find(x => String(x.id) === String(matchId));
+                if (isLigaOculta(rowLeagueAttr) || (rowMatchObj && isMatchLigaOculta(rowMatchObj))) {
+                    show = false;
+                }
 
                 // Filtro: No Fav Lose AH (con selector de destino)
                 if (onlyNoFavLose) {
@@ -9138,30 +9488,57 @@
 
         function parseMatchDateMs(rawDate) {
             const s = String(rawDate || '').trim();
-            if (!s || s === '-' || s === 'N/D') return null;
+            if (!s || s === '-' || s === 'N/D' || s === 'N/A' || s === 'Fecha N/D') return null;
             let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
             if (m) {
                 const y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
                 if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return Date.UTC(y, mo - 1, d);
                 return null;
             }
-            m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+            m = s.match(/^(\d{1,2})([-/])(\d{1,2})\2(\d{2,4})/);
             if (m) {
-                let y = parseInt(m[3], 10);
+                const a = parseInt(m[1], 10);
+                const sep = m[2];
+                const b = parseInt(m[3], 10);
+                const rawYear = m[4];
+                let y = parseInt(rawYear, 10);
+                const isFourDigitYear = rawYear.length === 4;
                 if (y < 100) y += 2000;
-                const mo = parseInt(m[2], 10), d = parseInt(m[1], 10);
+                // En este proyecto match_date llega como M/D/YYYY ('/' + año de 4 dígitos),
+                // mientras que DD/MM/YY o DD-MM-YYYY usan año de 2 dígitos o guiones.
+                let mo, d;
+                if (a > 12 && b <= 12) {
+                    d = a; mo = b;
+                } else if (b > 12 && a <= 12) {
+                    mo = a; d = b;
+                } else if (sep === '/' && isFourDigitYear) {
+                    mo = a; d = b;
+                } else {
+                    d = a; mo = b;
+                }
                 if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return Date.UTC(y, mo - 1, d);
             }
             return null;
+        }
+
+        function pickValidMatchDate(...candidates) {
+            for (const cand of candidates) {
+                if (parseMatchDateMs(cand) !== null) return String(cand).trim();
+            }
+            return '';
         }
 
         function isOlderThanSixMonths(rowDateStr, refDateStr) {
             const rowMs = parseMatchDateMs(rowDateStr);
             const refMs = parseMatchDateMs(refDateStr);
             if (rowMs === null || refMs === null) return false;
-            const cutoff = new Date(refMs);
-            cutoff.setUTCMonth(cutoff.getUTCMonth() - 6);
-            return rowMs < cutoff.getTime();
+            const refDate = new Date(refMs);
+            const targetYear = refDate.getUTCFullYear();
+            const targetMonth = refDate.getUTCMonth() - 6;
+            const refDay = refDate.getUTCDate();
+            const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+            const cutoffMs = Date.UTC(targetYear, targetMonth, Math.min(refDay, lastDayOfTargetMonth));
+            return rowMs < cutoffMs;
         }
 
         function sameTeamName(a, b) {
@@ -10364,6 +10741,10 @@
             const homeName = pickFirstVal(rawCurrent.home_name, pc?.home_name, pc?.home_team, matchRow?.home_team, matchRow?.home_name) || 'Local';
             const awayName = pickFirstVal(rawCurrent.away_name, pc?.away_name, pc?.away_team, matchRow?.away_team, matchRow?.away_name) || 'Visitante';
             const matchDate = pickFirstVal(rawCurrent.date, pc?.match_date, pc?.date, matchRow?.date, matchRow?.match_date) || 'Fecha N/D';
+            const refDateForFilter = pickValidMatchDate(
+                pc?.date, matchRow?.date, pc?.start_time, matchRow?.start_time, pc?.start_time_utc, matchRow?.start_time_utc,
+                rawCurrent.date, pc?.match_date, matchRow?.match_date
+            ) || new Date().toISOString().slice(0, 10);
             const leagueName = pickFirstVal(rawCurrent.league_name, pc?.league_name, pc?.league, matchRow?.league_name, matchRow?.league);
             const resolvedLeagueId = (typeof resolveLeagueId === 'function' ? resolveLeagueId(pc, matchRow) : '')
                 || pickFirstVal(rawCurrent.league_id, pc?.league_id, matchRow?.league_id);
@@ -10523,7 +10904,7 @@
                         if (normLeagueId(lid) !== normCurrent) continue;
                     }
                     const rowDateStr = item?.date || item?.match_date || item?.date_txt || item?.date_str || '';
-                    if (hideObsolete && isOlderThanSixMonths(rowDateStr, matchDate)) {
+                    if (hideObsolete && isOlderThanSixMonths(rowDateStr, refDateForFilter)) {
                         obsoleteSkipped += 1;
                         continue;
                     }
@@ -10956,6 +11337,80 @@
                 button.disabled = false;
                 updateDownloadCardsBadge();
                 alert('Error al generar fichas resumen (.txt): ' + err.message);
+            }
+        }
+
+        async function triggerLocalOverDogGeneration(mode, el, engineMode = 'sniper') {
+            const btnMain = document.getElementById('btn-over-dog-picks');
+            const statusEl = document.getElementById('download-cards-status');
+            const validModes = new Set(['sniper', 'fav_over', 'goleada', 'over_dog', 'all']);
+            const effEngine = validModes.has(engineMode) ? engineMode : 'sniper';
+            let payload = {
+                mode: effEngine,
+                scope: mode === 'precacheo_hoy' ? 'precacheo_hoy' : 'precacheo_upcoming',
+                shortlist: 45,
+                exclude_youth: true
+            };
+
+            if (mode === 'filtered') {
+                const checked = Array.from(document.querySelectorAll('#table-body .match-card-checkbox:checked'))
+                    .map(cb => cb.closest('tr[data-match-id]'))
+                    .filter(Boolean)
+                    .map(r => String(r.dataset.matchId || r.getAttribute('data-match-id') || '').replace(/\D/g, ''))
+                    .filter(Boolean);
+                let ids = Array.from(new Set(checked));
+                if (!ids.length && typeof getMatchesForCurrentLeagueFilter === 'function') {
+                    const filtered = getMatchesForCurrentLeagueFilter() || [];
+                    ids = Array.from(new Set(
+                        filtered.map(m => String(m?.id ?? m?.match_id ?? '').replace(/\D/g, '')).filter(Boolean)
+                    ));
+                }
+                if (!ids.length) {
+                    alert('No hay partidos filtrados ni marcados para analizar.');
+                    return;
+                }
+                payload = {
+                    mode: effEngine,
+                    scope: 'match_ids',
+                    match_ids: ids,
+                    shortlist: 45,
+                    exclude_youth: true,
+                    only_upcoming: false
+                };
+            }
+
+            if (btnMain) btnMain.disabled = true;
+            const statusNames = {
+                sniper: 'Francotirador Élite v2',
+                fav_over: 'Favorito Top + Over',
+                goleada: 'Posible Goleada (sin sesgo AH)',
+                over_dog: 'Over + No Favorito v2',
+                all: 'los 4 Apartados',
+            };
+            if (statusEl) statusEl.textContent = `Lanzando ${statusNames[effEngine] || effEngine} (sin U19)...`;
+
+            try {
+                const resp = await fetch('/api/local/predicciones_hoy/generar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const resJson = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    throw new Error(resJson.error || ('HTTP ' + resp.status));
+                }
+                if (statusEl) statusEl.textContent = 'Escaneo en marcha · Abriendo Predicciones de hoy...';
+                const openMode = effEngine === 'all' ? 'sniper' : effEngine;
+                const targetUrl = `/predicciones-hoy?mode=${encodeURIComponent(openMode)}`;
+                const popup = window.open(targetUrl, '_blank');
+                if (!popup) {
+                    window.location.href = targetUrl;
+                }
+            } catch (err) {
+                alert('Error al lanzar análisis: ' + err.message);
+                if (statusEl) statusEl.textContent = '';
+            } finally {
+                if (btnMain) btnMain.disabled = false;
             }
         }
 
@@ -11454,11 +11909,11 @@
                             </div>
                             <div class="mm-scoreboard">
                                 <div class="mm-team-row ${isSubjectHome ? 'is-subject' : ''} ${homeIsWinner ? 'is-winner' : ''}" ${!isSubjectHome ? 'data-mm-rival="1"' : ''}>
-                                    <div class="mm-team-name"><i class="fa-solid fa-shield-halved me-1 ${isSubjectHome ? 'text-primary' : 'text-muted'}"></i>${esc(rowHome || '-')}</div>
+                                    <div class="mm-team-name${!isSubjectHome ? ' pre-context-rival-name-link' : ''}" ${!isSubjectHome ? `onclick="openTeamHistoryPopup('${esc(rival)}', '${esc(rowMatchId)}', '${esc(parentMatchId)}', '${esc(leagueId)}', event, '${esc(rivalTeamId)}', '${esc(comparisonTeam)}', '${rivalVenue}', '${comparisonVenue}')" title="Ver historial de ${esc(rival)} (Casa, Fuera, AH)"` : ''}><i class="fa-solid fa-shield-halved me-1 ${isSubjectHome ? 'text-primary' : 'text-muted'}"></i>${esc(rowHome || '-')}</div>
                                     <div class="mm-team-score">${esc(homeScoreVal)}</div>
                                 </div>
                                 <div class="mm-team-row ${!isSubjectHome ? 'is-subject' : ''} ${awayIsWinner ? 'is-winner' : ''}" ${isSubjectHome ? 'data-mm-rival="1"' : ''}>
-                                    <div class="mm-team-name"><i class="fa-solid fa-shield-halved me-1 ${!isSubjectHome ? 'text-primary' : 'text-muted'}"></i>${esc(rowAway || '-')}</div>
+                                    <div class="mm-team-name${isSubjectHome ? ' pre-context-rival-name-link' : ''}" ${isSubjectHome ? `onclick="openTeamHistoryPopup('${esc(rival)}', '${esc(rowMatchId)}', '${esc(parentMatchId)}', '${esc(leagueId)}', event, '${esc(rivalTeamId)}', '${esc(comparisonTeam)}', '${rivalVenue}', '${comparisonVenue}')" title="Ver historial de ${esc(rival)} (Casa, Fuera, AH)"` : ''}><i class="fa-solid fa-shield-halved me-1 ${!isSubjectHome ? 'text-primary' : 'text-muted'}"></i>${esc(rowAway || '-')}</div>
                                     <div class="mm-team-score">${esc(awayScoreVal)}</div>
                                 </div>
                             </div>
@@ -11739,7 +12194,9 @@
                     </div>
                 `;
 
-                const momentRefDate = moment?.date || current.date || pc?.match_date || pc?.date || '';
+                const momentRefDate = isPrevious
+                    ? pickValidMatchDate(moment?.date)
+                    : (pickValidMatchDate(pc?.date, pc?.start_time, pc?.start_time_utc, moment?.date, current.date, pc?.match_date) || new Date().toISOString().slice(0, 10));
                 return `<section class="pre-context-moment">
                     <div class="pre-context-moment-head"><div class="pre-context-moment-title">${title}</div><div class="pre-context-moment-meta" data-all-text="${esc(metaText)}" data-same-league-text="${esc(filteredMetaText)}">${esc(currentLeagueId ? filteredMetaText : metaText)}</div>${parentMatchId ? `<div class="pv2-ficha-actions"><button type="button" class="pv2-ficha-btn" onclick="window.PatternSearchV2 && window.PatternSearchV2.toggleFichaTags('${esc(parentMatchId)}', this, event)" title="Analizar etiquetas de Local, Visitante y Rivales Comunes"><i class="fa-solid fa-tags"></i>Etiquetas</button><button type="button" class="pv2-ficha-btn pv2-ficha-btn--v2" onclick="window.PatternSearchV2 && window.PatternSearchV2.openInNewTab('${esc(parentMatchId)}', this)" title="Abrir Búsqueda Patrón 2.0 en nueva pestaña (Formato Explorador)"><i class="fa-solid fa-wand-magic-sparkles"></i>Patrón 2.0</button></div>` : ''}<button type="button" class="pre-context-full-open" onclick="${parentMatchId ? `window.open('/ficha-completa/' + encodeURIComponent('${esc(parentMatchId)}'), '_blank')` : `openPreContextFullPopup(this.closest('.pre-context-moment'))`}" title="${parentMatchId ? 'Abrir Ficha Completa interactiva en una nueva pestaña' : 'Abrir tablas, fichas y comparador en una ventana amplia'}"><i class="fa-solid fa-up-right-from-square me-1"></i>Ficha completa</button></div>
                     <div class="pv2-ficha-tags-slot" style="display:none;"></div>
@@ -13315,11 +13772,20 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             }
         }
 
+        function getActivePreContextRows(container) {
+            if (!container) return [];
+            const isMobile = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+            const selector = isMobile
+                ? '.pre-context-mobile-list .mismarcadores-match-card:not([style*="display: none"]):not([hidden])'
+                : 'tbody tr.pre-context-row:not([style*="display: none"]):not([hidden])';
+            return Array.from(container.querySelectorAll(selector));
+        }
+
         async function toggleAllPreContextTeamStats(btn, event) {
             if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
             const container = btn.closest('.pre-context-team');
             if (!container) return;
-            const visibleRows = Array.from(container.querySelectorAll('tbody tr.pre-context-row:not([style*="display: none"]):not([hidden])'));
+            const visibleRows = getActivePreContextRows(container);
             const statsButtons = visibleRows.map(r => r.querySelector('.pre-context-stats-btn')).filter(Boolean);
             if (!statsButtons.length) return;
 
@@ -14025,7 +14491,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
             const container = btn.closest('.pre-context-team');
             if (!container) return;
-            const visibleRows = Array.from(container.querySelectorAll('tbody tr.pre-context-row:not([style*="display: none"]):not([hidden]), .pre-context-mobile-list .mismarcadores-match-card:not([style*="display: none"]):not([hidden])'));
+            const visibleRows = getActivePreContextRows(container);
             const col3Buttons = visibleRows.map(r => r.querySelector('.pre-context-col3-btn')).filter(Boolean);
             if (!col3Buttons.length) return;
 
@@ -14051,7 +14517,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
             const container = btn.closest('.pre-context-team');
             if (!container) return;
-            const visibleRows = Array.from(container.querySelectorAll('tbody tr.pre-context-row:not([style*="display: none"]):not([hidden]), .pre-context-mobile-list .mismarcadores-match-card:not([style*="display: none"]):not([hidden])'));
+            const visibleRows = getActivePreContextRows(container);
             const movButtons = visibleRows.map(r => r.querySelector('.pre-context-mov-btn')).filter(Boolean);
             if (!movButtons.length) return;
 
@@ -14077,7 +14543,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
             const container = btn.closest('.pre-context-team');
             if (!container) return;
-            const visibleRows = Array.from(container.querySelectorAll('tbody tr.pre-context-row:not([style*="display: none"]):not([hidden]), .pre-context-mobile-list .mismarcadores-match-card:not([style*="display: none"]):not([hidden])'));
+            const visibleRows = getActivePreContextRows(container);
             const bothButtons = visibleRows.map(r => r.querySelector('.pre-context-both-btn')).filter(Boolean);
             if (!bothButtons.length) return;
 
@@ -14180,7 +14646,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Analizando...';
 
             try {
-                const visibleRows = Array.from(container.querySelectorAll('tbody tr.pre-context-row:not([style*="display: none"]):not([hidden])'));
+                const visibleRows = getActivePreContextRows(container);
                 const col3Buttons = visibleRows.map(r => r.querySelector('.pre-context-col3-btn')).filter(Boolean);
                 const movButtons = visibleRows.map(r => r.querySelector('.pre-context-mov-btn')).filter(Boolean);
 
@@ -14204,9 +14670,11 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 bannerDiv.className = 'pre-context-pattern-banner';
                 bannerDiv.innerHTML = bannerHtml;
 
+                const tableWrap = container.querySelector('.pre-context-table-responsive');
                 const table = container.querySelector('.pre-context-table');
-                if (table) {
-                    table.parentNode.insertBefore(bannerDiv, table);
+                const anchor = tableWrap || table;
+                if (anchor && anchor.parentNode) {
+                    anchor.parentNode.insertBefore(bannerDiv, anchor);
                 } else {
                     container.appendChild(bannerDiv);
                 }
@@ -17381,7 +17849,9 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                     </button>
                 `;
 
-                const actionButtonsHtml = `<div class="d-flex align-items-center justify-content-center gap-1">${globalStatsBtn}${searchPatternsBtn}${patternV2Btn}${sofaTableBtn}</div>`;
+                const mobilePrevBtn = `<button type="button" class="btn btn-sm btn-outline-secondary mobile-prev-toggle-btn" onclick="toggleMobileRowPreviews(this, event)" title="Ver Previas, H2H e Indirectas"><i class="fa-solid fa-layer-group"></i><span>Previas</span></button>`;
+                const actionButtonsHtml = `<div class="d-flex align-items-center justify-content-center gap-1">${globalStatsBtn}${mobilePrevBtn}${searchPatternsBtn}${patternV2Btn}${sofaTableBtn}</div>`;
+                const isFtEmpty = !(pc && ((pc.score && pc.score !== '??' && pc.score !== '?:?') || (pc.final_score && pc.final_score !== '??' && pc.final_score !== '?:?')));
 
 
                 tr.innerHTML = `
@@ -17395,7 +17865,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                             ${APP_PRECACHEO_ONLY
                                 ? `<span class="small text-muted text-truncate" style="font-size: 0.6rem; max-width: 90px;" title="${league}">${league}</span>`
                                 : `
-                                    <span class="liga-hide-btn" onclick="ocultarLiga('${league.replace(/'/g, "\\'")}', this)" style="cursor: pointer; font-size: 0.6rem;" title="Ocultar liga permanentemente">
+                                    <span class="liga-hide-btn" data-league-name="${escapeDataAttr(league)}" onclick="ocultarLiga(this.getAttribute('data-league-name'), this)" style="cursor: pointer; font-size: 0.6rem;" title="Ocultar liga permanentemente">
                                         <i class="fa-solid fa-times text-secondary"></i>
                                     </span>
                                     <span class="small text-muted text-truncate" style="font-size: 0.6rem; max-width: 55px;" title="${league}">${league}</span>
@@ -17432,7 +17902,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                         ${formatAh(ah)}
                         ${pc && pc.main_match_odds && pc.main_match_odds.goals_linea && !isNaN(parseFloat(pc.main_match_odds.goals_linea)) && parseFloat(pc.main_match_odds.goals_linea) >= 0.5 && parseFloat(pc.main_match_odds.goals_linea) <= 8.5 ? `<div style="font-size: 0.6rem; color: #888; margin-top: -2px;">${pc.main_match_odds.goals_linea}</div>` : ''}
                     </td>
-                    <td class="text-center col-res">${ftHtml}</td>
+                    <td class="text-center col-res${isFtEmpty ? ' is-ft-empty' : ''}">${ftHtml}</td>
                     <td class="col-prev ${(isDiffLhm || isGeneralFallbackLhm) ? 'cell-diff-league' : ''}">${prevHomeHtml}</td>
                     <td class="col-prev ${(isDiffLam || isGeneralFallbackLam) ? 'cell-diff-league' : ''}">${prevAwayHtml}</td>
                     <td class="col-prev text-center">${h2hStadiumHtml}</td>
@@ -17594,7 +18064,15 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                             lazyBody.innerHTML = renderLazyStatsContent();
                         }
                         const panel = collapseElement.querySelector('.pre-context-panel');
-                        if (panel) applyPreMatchContextFilters(panel);
+                        if (panel) {
+                            applyPreMatchContextFilters(panel);
+                            if (window.matchMedia && window.matchMedia('(max-width: 768px)').matches) {
+                                panel.querySelectorAll('.pre-context-moment').forEach(moment => {
+                                    const firstTab = moment.querySelector('.mobile-tab-btn');
+                                    if (firstTab) switchPreContextMobileTab(firstTab, 'home');
+                                });
+                            }
+                        }
                     });
                     collapseElement.addEventListener('hidden.bs.collapse', () => {
                         collapseTr.classList.remove('is-open');
@@ -18641,11 +19119,9 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             setInterval(updateCurrentTimeDisplay, 60000);
             // Limpieza de caches legacy en segundo plano sin bloquear el arranque
             void cleanupLegacyPrecacheCaches();
-            // Cargar ligas favoritas e iniciar la búsqueda inicial de partidos en paralelo
-            await Promise.allSettled([
-                loadLigasFavoritas(),
-                triggerSearch()
-            ]);
+            // Cargar primero ligas favoritas/ocultas para que el primer render filtre las ocultas desde el inicio
+            await loadLigasFavoritas();
+            await triggerSearch();
         });
 
         // ========== MODAL EXPLORADOR DINÁMICO ==========
@@ -19053,8 +19529,8 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
         .pre-context-full-overlay[data-match-limit="5"] .pre-context-detail-row[data-popup-limit-hidden="1"] { display: none !important; }
         body.pre-context-compare-popup-open { overflow: hidden; }
         @media (max-width: 600px) {
-            .pre-context-moment-head { padding-right: 10px; padding-top: 38px; }
-            .pre-context-full-open { left: 8px; right: auto; top: 6px; }
+            .pre-context-moment-head { padding: 8px 10px; }
+            .pre-context-full-open { position: static; margin-left: auto; }
             .pre-context-full-overlay { padding: 5px; }
             .pre-context-full-dialog { max-height: calc(100vh - 10px); }
             .pre-context-full-header { padding: 10px; }

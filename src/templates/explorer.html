@@ -3639,10 +3639,10 @@
         <nav class="nav flex-column">
             <a class="nav-link" href="/estudio"><i class="fa-solid fa-chart-line"></i> Estudio</a>
             <a class="nav-link {% if not explorer_scope %}active{% endif %}" href="/explorador"><i class="fa-solid fa-compass"></i> Explorador</a>
-            <a class="nav-link {% if explorer_scope == 'uefa_qualifying' %}active{% endif %}" href="/explorador/fases-previas-uefa"><i class="fa-solid fa-earth-europe"></i> Fases previas UEFA</a>
             {% if is_predictions_view_enabled|default(True) %}
             <a class="nav-link" href="/predicciones-hoy"><i class="fa-solid fa-bullseye"></i> Predicciones de hoy</a>
             {% endif %}
+            <a class="nav-link {% if explorer_scope == 'uefa_qualifying' %}active{% endif %}" href="/explorador/fases-previas-uefa"><i class="fa-solid fa-earth-europe"></i> Fases previas UEFA</a>
             <a class="nav-link" href="/precacheo"><i class="fa-solid fa-clock"></i> Pre-Cacheo</a>
             <a class="nav-link" href="/seguimiento-liga"><i class="fa-solid fa-building-columns"></i> Radar de Liga</a>
             <a class="nav-link" href="/extraer-liga"><i class="fa-solid fa-cloud-arrow-down"></i> Extraer Liga</a>
@@ -9672,30 +9672,57 @@
 
         function parseMatchDateMs(rawDate) {
             const s = String(rawDate || '').trim();
-            if (!s || s === '-' || s === 'N/D') return null;
+            if (!s || s === '-' || s === 'N/D' || s === 'N/A' || s === 'Fecha N/D') return null;
             let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
             if (m) {
                 const y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
                 if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return Date.UTC(y, mo - 1, d);
                 return null;
             }
-            m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+            m = s.match(/^(\d{1,2})([-/])(\d{1,2})\2(\d{2,4})/);
             if (m) {
-                let y = parseInt(m[3], 10);
+                const a = parseInt(m[1], 10);
+                const sep = m[2];
+                const b = parseInt(m[3], 10);
+                const rawYear = m[4];
+                let y = parseInt(rawYear, 10);
+                const isFourDigitYear = rawYear.length === 4;
                 if (y < 100) y += 2000;
-                const mo = parseInt(m[2], 10), d = parseInt(m[1], 10);
+                // En este proyecto match_date llega como M/D/YYYY ('/' + año de 4 dígitos),
+                // mientras que DD/MM/YY o DD-MM-YYYY usan año de 2 dígitos o guiones.
+                let mo, d;
+                if (a > 12 && b <= 12) {
+                    d = a; mo = b;
+                } else if (b > 12 && a <= 12) {
+                    mo = a; d = b;
+                } else if (sep === '/' && isFourDigitYear) {
+                    mo = a; d = b;
+                } else {
+                    d = a; mo = b;
+                }
                 if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return Date.UTC(y, mo - 1, d);
             }
             return null;
+        }
+
+        function pickValidMatchDate(...candidates) {
+            for (const cand of candidates) {
+                if (parseMatchDateMs(cand) !== null) return String(cand).trim();
+            }
+            return '';
         }
 
         function isOlderThanSixMonths(rowDateStr, refDateStr) {
             const rowMs = parseMatchDateMs(rowDateStr);
             const refMs = parseMatchDateMs(refDateStr);
             if (rowMs === null || refMs === null) return false;
-            const cutoff = new Date(refMs);
-            cutoff.setUTCMonth(cutoff.getUTCMonth() - 6);
-            return rowMs < cutoff.getTime();
+            const refDate = new Date(refMs);
+            const targetYear = refDate.getUTCFullYear();
+            const targetMonth = refDate.getUTCMonth() - 6;
+            const refDay = refDate.getUTCDate();
+            const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+            const cutoffMs = Date.UTC(targetYear, targetMonth, Math.min(refDay, lastDayOfTargetMonth));
+            return rowMs < cutoffMs;
         }
 
         function sameTeamName(a, b) {
@@ -10150,6 +10177,9 @@
             const homeName = rawCurrent.home_name || pc?.home_name || c.home || 'Local';
             const awayName = rawCurrent.away_name || pc?.away_name || c.away || 'Visitante';
             const matchDate = rawCurrent.date || pc?.match_date || pc?.date || c.date || 'Fecha N/D';
+            const refDateForFilter = pickValidMatchDate(
+                pc?.date, pc?.start_time, pc?.start_time_utc, c.date, rawCurrent.date, pc?.match_date
+            );
             const leagueName = rawCurrent.league_name || pc?.league_name || c.league || '';
             const resolvedLeagueId = (typeof resolveLeagueId === 'function' ? resolveLeagueId(pc) : '')
                 || String(rawCurrent.league_id ?? pc?.league_id ?? c.league_id ?? '').trim();
@@ -10206,7 +10236,7 @@
                         if (normLeagueId(lid) !== normCurrent) continue;
                     }
                     const rowDateStr = item?.date || item?.match_date || item?.date_txt || item?.date_str || '';
-                    if (hideObsolete && isOlderThanSixMonths(rowDateStr, matchDate)) {
+                    if (hideObsolete && isOlderThanSixMonths(rowDateStr, refDateForFilter)) {
                         obsoleteSkipped += 1;
                         continue;
                     }
@@ -11359,7 +11389,10 @@
                     </div>
                 `;
 
-                const momentRefDate = moment?.date || current.date || pc?.match_date || pc?.date || (typeof findExplorerRowItem === 'function' ? (findExplorerRowItem(parentMatchId)?.candidate?.date || '') : '');
+                const explorerCandidateDate = typeof findExplorerRowItem === 'function' ? (findExplorerRowItem(parentMatchId)?.candidate?.date || '') : '';
+                const momentRefDate = isPrevious
+                    ? pickValidMatchDate(moment?.date)
+                    : pickValidMatchDate(pc?.date, pc?.start_time, pc?.start_time_utc, explorerCandidateDate, moment?.date, current.date, pc?.match_date);
                 return `<section class="pre-context-moment">
                     <div class="pre-context-moment-head"><div class="pre-context-moment-title">${title}</div><div class="pre-context-moment-meta" data-all-text="${esc(metaText)}" data-same-league-text="${esc(filteredMetaText)}">${esc(currentLeagueId ? filteredMetaText : metaText)}</div>${parentMatchId ? `<div class="pv2-ficha-actions"><button type="button" class="pv2-ficha-btn pv2-hide-in-v2" onclick="window.PatternSearchV2 && window.PatternSearchV2.toggleFichaTags('${esc(parentMatchId)}', this, event)" title="Analizar etiquetas de Local, Visitante y Rivales Comunes"><i class="fa-solid fa-tags"></i>Etiquetas</button><button type="button" class="pv2-ficha-btn pv2-ficha-btn--v2" onclick="window.PatternSearchV2 && window.PatternSearchV2.openInNewTab('${esc(parentMatchId)}', this)" title="Abrir Búsqueda Patrón 2.0 en nueva pestaña (Formato Explorador)"><i class="fa-solid fa-wand-magic-sparkles"></i>Patrón 2.0</button></div>` : ''}<button type="button" class="pre-context-full-open" onclick="${parentMatchId ? `window.open('/ficha-completa/' + encodeURIComponent('${esc(parentMatchId)}'), '_blank')` : `openPreContextFullPopup(this.closest('.pre-context-moment'))`}" title="${parentMatchId ? 'Abrir Ficha Completa interactiva en una nueva pestaña' : 'Abrir tablas, fichas y comparador en una ventana amplia'}"><i class="fa-solid fa-up-right-from-square me-1"></i>Ficha completa</button></div>
                     <div class="pv2-ficha-tags-slot" style="display:none;"></div>

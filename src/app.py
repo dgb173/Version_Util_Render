@@ -2728,6 +2728,8 @@ def api_ocultar_liga_nombre():
         
         config = load_favoritas_config()
         
+        if 'favoritas' not in config:
+            config['favoritas'] = []
         if 'favoritas_nombres' not in config:
             config['favoritas_nombres'] = []
         if 'ocultas_nombres' not in config:
@@ -2736,9 +2738,16 @@ def api_ocultar_liga_nombre():
         favoritas = set(n.lower() for n in config.get('favoritas_nombres', []))
         ocultas = set(n.lower() for n in config.get('ocultas_nombres', []))
         
-        # Mover de favoritas a ocultas
+        # Mover de favoritas a ocultas (por nombre y por ID si coincide en TODAS_LIGAS_CONFIG)
         favoritas.discard(liga_nombre.lower())
         ocultas.add(liga_nombre.lower())
+
+        for nombre_cfg, info_cfg in TODAS_LIGAS_CONFIG.items():
+            if nombre_cfg.lower() == liga_nombre.lower():
+                liga_id = info_cfg.get('id')
+                if liga_id in config['favoritas']:
+                    config['favoritas'].remove(liga_id)
+                break
         
         config['favoritas_nombres'] = list(favoritas)
         config['ocultas_nombres'] = list(ocultas)
