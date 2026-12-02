@@ -12,7 +12,7 @@ on:
         default: false
         type: boolean
   schedule:
-    - cron: "10 */3 * * *" # Cada 3 horas (UTC)
+    - cron: "37 */3 * * *" # Cada 3 horas en minuto fuera de hora punta (UTC)
 
 permissions:
   contents: write
@@ -150,7 +150,7 @@ jobs:
           {
             echo "## Actualización de precacheo"
             echo
-            echo "- Horario automático: **00:10, 03:10, 06:10, 09:10, 12:10, 15:10, 18:10 y 21:10 Europe/Madrid (CET/CEST automático)**"
+            echo "- Horario automático: **00:37, 03:37, 06:37, 09:37, 12:37, 15:37, 18:37 y 21:37 UTC (minuto fuera de pico)**"
             echo "- Ejecución: **${{ github.event_name }}**"
             echo "- Commit publicado: **${{ steps.publish.outputs.published || 'false' }}**"
             echo "- Contexto previo: **incremental, caché de 8 horas**"

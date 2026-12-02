@@ -24,7 +24,7 @@ on:
         default: '100'
         type: string
   schedule:
-    - cron: '0 4 * * *' # 04:00 UTC = 05:00 CET (invierno España)
+    - cron: '43 3 * * *' # 03:43 UTC = 04:43 CET (minuto fuera de hora punta)
 
 permissions:
   contents: write

@@ -16,6 +16,8 @@ on:
         required: false
         default: "4"
         type: string
+  schedule:
+    - cron: "19 2,14 * * *" # 02:19 y 14:19 UTC (03:19 y 15:19 CET) — refuerzo 8 shards fuera de hora punta
 
 permissions:
   contents: write
