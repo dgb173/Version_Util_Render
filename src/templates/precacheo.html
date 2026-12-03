@@ -10,6 +10,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='league_table_modal.css') }}?v={{ range(1000, 9999) | random }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/motor_cuantitativo_v4.css') }}?v={{ range(1000, 9999) | random }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ou_context_analyzer.css') }}?v={{ range(1000, 9999) | random }}">
+    <script src="{{ url_for('static', filename='js/ah_category_rules_data.js') }}?v={{ range(1000, 9999) | random }}"></script>
+    <script src="{{ url_for('static', filename='js/ou_context_analyzer.js') }}?v={{ range(1000, 9999) | random }}"></script>
     <style>
         .table-action-btn {
             width: 32px !important;
@@ -1379,6 +1382,430 @@
         .th-ou-pill.is-under { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
         .th-ou-pill.is-push { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
         .th-ou-pill.is-loading { background: transparent; color: #94a3b8; border-color: transparent; font-weight: 700; letter-spacing: .5px; }
+        /* Franja superior comparativa H2H Directo (2 contextos) dentro de Historial Rival */
+        .th-target-h2h-box {
+            background: #f8fafc;
+            border-bottom: 1px solid #dbe4ee;
+            border-left: 3px solid #64748b;
+            padding: 7px 8px;
+        }
+        .th-target-h2h-box.is-actual-card {
+            background: linear-gradient(180deg, #f0f9ff 0%, #f8fafc 100%);
+            border-left-color: #0284c7;
+        }
+        .th-target-h2h-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 5px 8px;
+            background: #ffffff;
+            border: 1px solid #dbe4ee;
+            border-radius: 6px;
+            padding: 4px 7px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+        }
+        .th-target-h2h-box.is-actual-card .th-target-h2h-head {
+            border-color: #bae6fd;
+        }
+        .th-target-h2h-head-left {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 5px;
+            min-width: 0;
+        }
+        .th-target-h2h-head-right {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+        }
+        .th-target-role-chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: .54rem;
+            font-weight: 900;
+            letter-spacing: .3px;
+            text-transform: uppercase;
+            background: #475569;
+            color: #ffffff;
+            white-space: nowrap;
+        }
+        .th-target-h2h-box.is-actual-card .th-target-role-chip {
+            background: #0284c7;
+        }
+        .th-target-h2h-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: .65rem;
+            font-weight: 900;
+            color: #0f172a;
+            white-space: nowrap;
+        }
+        .th-target-h2h-box.is-actual-card .th-target-h2h-title {
+            color: #0369a1;
+        }
+        .th-target-ref-pill {
+            display: inline-flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+            font-size: .60rem;
+            font-weight: 700;
+            color: #334155;
+        }
+        .th-target-ref-date {
+            font-size: .57rem;
+            font-weight: 700;
+            color: #64748b;
+            font-variant-numeric: tabular-nums;
+        }
+        .th-target-ref-score {
+            font-weight: 900;
+            color: #0f172a;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 0 5px;
+            font-variant-numeric: tabular-nums;
+        }
+        .th-target-ref-ah {
+            font-weight: 900;
+            color: #1d4ed8;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 4px;
+            padding: 0 5px;
+            font-variant-numeric: tabular-nums;
+        }
+        .th-target-ref-ou {
+            font-weight: 900;
+            color: #0f766e;
+            background: #f0fdfa;
+            border: 1px solid #99f6e4;
+            border-radius: 4px;
+            padding: 0 5px;
+            font-variant-numeric: tabular-nums;
+        }
+        .th-target-vs-strip {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+            margin-top: 4px;
+            padding: 3px 7px;
+            background: #ffffff;
+            border: 1px dashed #bae6fd;
+            border-radius: 5px;
+            font-size: .58rem;
+        }
+        .th-target-vs-label {
+            font-weight: 800;
+            color: #475569;
+            margin-right: 2px;
+        }
+        .th-target-refresh-btn {
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #475569;
+            border-radius: 4px;
+            padding: 1px 5px;
+            font-size: .58rem;
+            font-weight: 800;
+            cursor: pointer;
+            line-height: 1.3;
+        }
+        .th-target-refresh-btn:hover {
+            border-color: #3b82f6;
+            color: #1d4ed8;
+            background: #eff6ff;
+        }
+        .th-target-h2h-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
+            margin-top: 5px;
+        }
+        @media (max-width: 520px) {
+            .th-target-h2h-grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+        .th-target-ctx-card {
+            background: #ffffff;
+            border: 1px solid #dbe4ee;
+            border-radius: 6px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        .th-target-ctx-card.is-stadium {
+            border-top: 2px solid #0284c7;
+        }
+        .th-target-ctx-card.is-general {
+            border-top: 2px solid #7c3aed;
+        }
+        .th-target-ctx-card.is-ref-fallback {
+            border-top-color: #6366f1;
+            background: #fafbff;
+        }
+        .th-target-ctx-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+            flex-wrap: wrap;
+            padding: 4px 7px;
+            background: #f0f9ff;
+            border-bottom: 1px solid #e0f2fe;
+        }
+        .th-target-ctx-card.is-general .th-target-ctx-top {
+            background: #f5f3ff;
+            border-bottom-color: #ede9fe;
+        }
+        .th-target-ctx-label {
+            font-size: .57rem;
+            font-weight: 900;
+            color: #0369a1;
+            letter-spacing: .2px;
+            white-space: nowrap;
+        }
+        .th-target-ctx-card.is-general .th-target-ctx-label {
+            color: #6d28d9;
+        }
+        .th-target-ctx-date {
+            font-size: .56rem;
+            font-weight: 700;
+            color: #64748b;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+        .th-target-ctx-body {
+            padding: 5px 7px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .th-target-ctx-scoreline {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+        .th-target-ctx-score {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 34px;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: .74rem;
+            font-weight: 900;
+            letter-spacing: .4px;
+            font-variant-numeric: tabular-nums;
+            background: #f1f5f9;
+            color: #0f172a;
+            border: 1px solid #cbd5e1;
+            flex-shrink: 0;
+        }
+        .th-target-ctx-score.is-win {
+            background: #dcfce7;
+            color: #166534;
+            border-color: #86efac;
+        }
+        .th-target-ctx-score.is-draw {
+            background: #fef3c7;
+            color: #92400e;
+            border-color: #fde68a;
+        }
+        .th-target-ctx-score.is-loss {
+            background: #fee2e2;
+            color: #b91c1c;
+            border-color: #fca5a5;
+        }
+        .th-target-ctx-teams {
+            font-size: .59rem;
+            font-weight: 700;
+            color: #475569;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+        .th-target-ctx-teams strong {
+            color: #0f172a;
+            font-weight: 900;
+        }
+        .th-target-ctx-goals {
+            font-size: .55rem;
+            font-weight: 800;
+            color: #64748b;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 4px;
+            padding: 0 4px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .th-target-cmp-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 5px;
+            padding: 4px 6px;
+            font-variant-numeric: tabular-nums;
+        }
+        .th-target-cmp-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 3px 5px;
+            font-size: .58rem;
+            line-height: 1.25;
+        }
+        .th-target-cmp-left {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 3px;
+            min-width: 0;
+        }
+        .th-target-cmp-key {
+            font-size: .53rem;
+            font-weight: 900;
+            color: #64748b;
+            text-transform: uppercase;
+            min-width: 24px;
+        }
+        .th-target-cmp-val {
+            font-weight: 900;
+            color: #0f172a;
+        }
+        .th-target-cmp-arrow {
+            color: #94a3b8;
+            font-weight: 800;
+        }
+        .th-target-cmp-ref {
+            font-weight: 800;
+            color: #334155;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 3px;
+            padding: 0 4px;
+            font-size: .55rem;
+        }
+        .th-target-cmp-badges {
+            display: inline-flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 3px;
+        }
+        .th-target-ctx-foot {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 3px 4px;
+            padding: 3px 7px 5px 7px;
+            border-top: 1px dashed #e2e8f0;
+        }
+        .th-target-ctx-badges {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 3px;
+            min-width: 0;
+        }
+        .th-target-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            padding: 1px 5px;
+            border-radius: 4px;
+            font-size: .55rem;
+            font-weight: 800;
+            line-height: 1.25;
+            white-space: nowrap;
+            border: 1px solid transparent;
+        }
+        .th-target-badge.is-up { background: #dcfce7; color: #15803d; border-color: #86efac; }
+        .th-target-badge.is-down { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+        .th-target-badge.is-eq { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+        .th-target-badge.is-ah-up { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
+        .th-target-badge.is-ah-down { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+        .th-target-badge.is-ah-same { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+        .th-target-badge.is-mov-up { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+        .th-target-badge.is-mov-down { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+        .th-target-badge.is-mov-same { background: #f8fafc; color: #475569; border-color: #cbd5e1; }
+        .th-target-badge.is-ou-over { background: #dcfce7; color: #15803d; border-color: #86efac; }
+        .th-target-badge.is-ou-under { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+        .th-target-badge.is-ou-push { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+        .th-target-badge.is-ou-up { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
+        .th-target-badge.is-ou-down { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+        .th-target-badge.is-ou-same { background: #f8fafc; color: #475569; border-color: #cbd5e1; }
+        .th-target-badge.is-cover { background: #ecfdf5; color: #15803d; border-color: #bbf7d0; }
+        .th-target-badge.is-nocover { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+        .th-target-badge.is-push { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+        .th-target-badge.is-tag { background: #ede9fe; color: #5b21b6; border-color: #ddd6fe; }
+        .th-target-stats-btn {
+            border: 1px solid #10b981;
+            background: #ecfdf5;
+            color: #047857;
+            border-radius: 4px;
+            padding: 1px 5px;
+            font-size: .55rem;
+            font-weight: 800;
+            line-height: 1.25;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .th-target-stats-btn:hover,
+        .th-target-stats-btn.is-active {
+            background: #059669;
+            color: #ffffff;
+        }
+        .th-target-ctx-empty {
+            background: rgba(255, 255, 255, 0.86);
+            border: 1px dashed #cbd5e1;
+            border-radius: 6px;
+            padding: 10px 8px;
+            font-size: .60rem;
+            color: #64748b;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 3px;
+            text-align: center;
+            min-height: 82px;
+        }
+        .th-target-loading {
+            font-size: .60rem;
+            color: #2563eb;
+            font-weight: 700;
+            padding: 10px 8px;
+            text-align: center;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px dashed #93c5fd;
+            border-radius: 6px;
+            grid-column: 1 / -1;
+        }
+        .th-target-h2h-box .pre-col3-stats-wrap {
+            margin-top: 2px;
+        }
+        .th-target-h2h-box .pre-card-stats-container {
+            margin-top: 4px;
+        }
         .team-history-dialog .modal-content {
             box-shadow: 0 10px 30px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.1) !important;
             border: 1px solid #cbd5e1 !important;
@@ -1791,6 +2218,125 @@
         .pre-context-summary .is-loss { color: #c92a3a; }
         .pre-context-summary .is-ah-cover { color: #16834b; background: #f2faf5; border: 1px solid #ccebd7; border-radius: 4px; padding: 0 6px; font-size: .66rem; }
         .pre-context-summary .is-same-ha { color: #334155; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 0 6px; font-size: .66rem; }
+        .pre-context-ou-summary {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px 6px;
+            padding: 4px 8px;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: .62rem;
+            font-weight: 700;
+            color: #334155;
+            font-variant-numeric: tabular-nums;
+        }
+        .pre-context-ou-summary .ou-sum-group {
+            display: inline-flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+        }
+        .pre-context-ou-summary .ou-sum-target {
+            background: #0f766e;
+            color: #ffffff;
+            border-radius: 4px;
+            padding: 1px 5px;
+            font-weight: 900;
+            font-size: .59rem;
+        }
+        .pre-context-ou-summary .ou-sum-avg {
+            border-radius: 4px;
+            padding: 1px 5px;
+            font-weight: 800;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #334155;
+        }
+        .pre-context-ou-summary .ou-sum-avg.is-above-avg {
+            background: #fffbeb;
+            border-color: #fde68a;
+            color: #b45309;
+        }
+        .pre-context-ou-summary .ou-sum-avg.is-below-avg {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+            color: #15803d;
+        }
+        .pre-context-ou-summary .ou-sum-avg.is-in-range {
+            background: #eff6ff;
+            border-color: #bfdbfe;
+            color: #1d4ed8;
+        }
+        .pre-context-ou-summary .ou-sum-pill {
+            border-radius: 4px;
+            padding: 1px 5px;
+            border: 1px solid #dbe4ee;
+            background: #ffffff;
+            color: #334155;
+        }
+        .pre-context-ou-summary .ou-sum-pill.is-similar {
+            background: #f0f9ff;
+            border-color: #bae6fd;
+            color: #0369a1;
+        }
+        .pre-context-ou-summary .ou-sum-pill.is-other {
+            background: #f5f3ff;
+            border-color: #ddd6fe;
+            color: #5b21b6;
+        }
+        .pre-context-ou-summary .ou-sum-pill.is-total {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+            color: #1e293b;
+        }
+        .pre-context-ou-summary .ou-sum-pill.is-high {
+            background: #ecfdf5;
+            border-color: #86efac;
+            color: #15803d;
+        }
+        .pre-context-ou-summary .ou-sum-pill.is-low {
+            background: #fef2f2;
+            border-color: #fecaca;
+            color: #b91c1c;
+        }
+        .pre-context-ou-summary .ou-sum-pill.is-muted {
+            background: #f8fafc;
+            border-color: #e2e8f0;
+            color: #64748b;
+        }
+        .pre-context-ou-summary .ou-sum-loading {
+            color: #64748b;
+            font-weight: 800;
+            letter-spacing: .5px;
+        }
+        .th-date-gap-sep td {
+            background: #fffbeb !important;
+            color: #b45309 !important;
+            border-top: 2px dashed #f59e0b !important;
+            border-bottom: 1px solid #fde68a !important;
+            font-size: .58rem !important;
+            font-weight: 800 !important;
+            text-align: center !important;
+            padding: 3px 6px !important;
+            letter-spacing: .2px;
+        }
+        tr.pre-context-row.is-after-date-gap td {
+            border-top: 2px dashed #f59e0b !important;
+        }
+        .th-date-gap-chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 0 5px;
+            border-radius: 4px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #b45309;
+            font-size: .56rem;
+            font-weight: 800;
+            margin-left: 4px;
+        }
         .pre-context-empty { padding: 18px 10px; text-align: center; color: #94a3b8; font-size: .78rem; font-weight: 700; }
         .pre-context-filter-empty { display: none; padding: 12px 10px; text-align: center; color: #64748b; background: #f8fafc; font-size: .75rem; font-weight: 700; }
 
@@ -3877,6 +4423,11 @@
                 font-size: 0.72rem !important;
                 flex-wrap: wrap;
                 gap: 6px;
+            }
+            .pre-context-ou-summary {
+                padding: 5px 8px !important;
+                font-size: 0.68rem !important;
+                gap: 5px !important;
             }
 
             .mismarcadores-match-card {
@@ -9521,6 +10072,53 @@
             return null;
         }
 
+        const HISTORY_DATE_GAP_MAX_DAYS = 45;
+
+        function splitByConsecutiveDateGap(items, getDateFn, maxGapDays = HISTORY_DATE_GAP_MAX_DAYS) {
+            const list = Array.isArray(items) ? items : [];
+            const maxGapMs = maxGapDays * 86400000;
+            let prevMs = null;
+            let cutIndex = -1;
+            let gapDays = 0;
+
+            for (let i = 0; i < list.length; i++) {
+                const rawDate = typeof getDateFn === 'function' ? getDateFn(list[i]) : list[i]?.date;
+                let ms = typeof parseMatchDateMs === 'function' ? parseMatchDateMs(rawDate) : null;
+                if (ms === null && rawDate) {
+                    const parsed = Date.parse(String(rawDate).trim());
+                    if (Number.isFinite(parsed)) ms = parsed;
+                }
+                if (prevMs !== null && ms !== null) {
+                    const diffMs = Math.abs(prevMs - ms);
+                    if (diffMs > maxGapMs) {
+                        cutIndex = i;
+                        gapDays = Math.round(diffMs / 86400000);
+                        break;
+                    }
+                }
+                if (ms !== null) prevMs = ms;
+            }
+
+            if (cutIndex === -1) {
+                return {
+                    beforeGap: list,
+                    afterGapCount: 0,
+                    hasDateGap: false,
+                    gapDays: 0,
+                    gapCutIndex: -1,
+                };
+            }
+            return {
+                beforeGap: list.slice(0, cutIndex),
+                afterGapCount: list.length - cutIndex,
+                hasDateGap: true,
+                gapDays,
+                gapCutIndex: cutIndex,
+            };
+        }
+        window.HISTORY_DATE_GAP_MAX_DAYS = HISTORY_DATE_GAP_MAX_DAYS;
+        window.splitByConsecutiveDateGap = splitByConsecutiveDateGap;
+
         function pickValidMatchDate(...candidates) {
             for (const cand of candidates) {
                 if (parseMatchDateMs(cand) !== null) return String(cand).trim();
@@ -11657,6 +12255,21 @@
             const parentMatchId = String(pc?.match_id ?? pc?.id ?? current?.match_id ?? '').replace(/\D/g, '');
             if (parentMatchId && pc) { window._preMatchContextMap = window._preMatchContextMap || {}; window._preMatchContextMap[parentMatchId] = pc; }
             const parentCurrentAh = pc?.handicap ?? pc?.main_match_odds?.ah_linea ?? current?.ah_line ?? '';
+            const parentCurrentOu = window.OuContextAnalyzer
+                ? window.OuContextAnalyzer.pickValidOu(
+                    pc?.main_match_odds?.goals_linea,
+                    pc?.main_match_odds?.goals_ou,
+                    pc?.goal_line,
+                    pc?.goals_linea,
+                    pc?.ou_line,
+                    pc?.ou,
+                    current?.goal_line,
+                    current?.ou_line,
+                    currentFromContext?.goal_line,
+                    currentFromContext?.ou_line,
+                    parentMatchId ? window._teamHistoryOuCache?.[parentMatchId] : ''
+                )
+                : (pc?.main_match_odds?.goals_linea ?? pc?.goal_line ?? pc?.goals_linea ?? pc?.ou_line ?? current?.goal_line ?? current?.ou_line ?? '');
 
             const rawH2h = pc?.h2h_general || pc?.h2h_stadium || {};
             let previous = context.previous || null;
@@ -11683,7 +12296,7 @@
                     away_matches: olderAtVenue(previousAway, 'away'),
                 };
             }
-            const renderTeam = (teamName, role, venueMatches, allVenueMatches, allVenues = false, neutralLeague = false, refMatchDate = '') => {
+            const renderTeam = (teamName, role, venueMatches, allVenueMatches, allVenues = false, neutralLeague = false, refMatchDate = '', teamTargetAhRaw = parentCurrentAh, teamTargetOuRaw = parentCurrentOu) => {
                 let wins = 0, draws = 0, losses = 0, ahCoverCount = 0, ahValidCount = 0, sameHaCount = 0, sameHaCoverCount = 0;
                 const defaultRecentLimit = neutralLeague ? 10 : 5;
                 const initialMode = neutralLeague ? 'all' : 'specific';
@@ -11692,7 +12305,9 @@
                 const vsBtnLabel = role === 'home' ? 'vs Vis' : 'vs Loc';
 
                 // El targetAh es el mismo hándicap base para ambos lados (+0.25 / +0.5 / +0.75)
-                const teamTargetAh = Number.parseFloat(parentCurrentAh);
+                const teamTargetAh = (window.OuContextAnalyzer && typeof window.OuContextAnalyzer.parseAhNum === 'function')
+                    ? window.OuContextAnalyzer.parseAhNum(teamTargetAhRaw)
+                    : Number.parseFloat(teamTargetAhRaw);
 
                 // Auto-enriquecer partidos con datos de venueMatches si algún registro antiguo viene compactado/incompleto
                 const enrichMatchItem = (item) => {
@@ -11734,8 +12349,15 @@
                 const buildRows = (matchesList, mode) => {
                     const tableRows = [];
                     const mobileCards = [];
+                    const initialOuRows = [];
+                    const initialAhRows = [];
                     let modeVisCount = 0;
                     let modeMatchingCount = 0;
+                    let prevInitialMs = null;
+                    let modeGapTriggered = false;
+                    let modeGapDays = 0;
+                    let modeAfterGapCount = 0;
+                    const maxGapMs = (typeof HISTORY_DATE_GAP_MAX_DAYS === 'number' ? HISTORY_DATE_GAP_MAX_DAYS : 45) * 86400000;
 
                     asRows(matchesList).forEach((rawItem) => {
                         const item = enrichMatchItem(rawItem);
@@ -11766,10 +12388,30 @@
                         const rowDate = item?.date || item?.match_date || item?.date_txt || item?.date_str || '-';
                         const isObsoleteRow = isOlderThanSixMonths(rowDate, refMatchDate);
                         const matchesInitialFilter = (mode === initialMode) && (!defaultLeagueActive || sameLeague) && !isObsoleteRow;
-                        if (matchesInitialFilter) modeMatchingCount += 1;
-                        const isInitialVisible = matchesInitialFilter && (modeVisCount < defaultRecentLimit);
+                        let isInitialVisible = false;
+                        if (matchesInitialFilter) {
+                            const rowDateMs = typeof parseMatchDateMs === 'function' ? parseMatchDateMs(rowDate) : null;
+                            if (!modeGapTriggered && prevInitialMs !== null && rowDateMs !== null) {
+                                const diffMs = Math.abs(prevInitialMs - rowDateMs);
+                                if (diffMs > maxGapMs) {
+                                    modeGapTriggered = true;
+                                    modeGapDays = Math.round(diffMs / 86400000);
+                                }
+                            }
+                            if (rowDateMs !== null && !modeGapTriggered) {
+                                prevInitialMs = rowDateMs;
+                            }
+                            if (modeGapTriggered) {
+                                modeAfterGapCount += 1;
+                            } else {
+                                modeMatchingCount += 1;
+                                if (modeVisCount < defaultRecentLimit) {
+                                    isInitialVisible = true;
+                                    modeVisCount += 1;
+                                }
+                            }
+                        }
                         if (isInitialVisible) {
-                            modeVisCount += 1;
                             if (result === 'W') wins += 1;
                             else if (result === 'D') draws += 1;
                             else if (result === 'L') losses += 1;
@@ -11795,17 +12437,27 @@
 
                         // Calcular si en este partido jugó como No Favorito (+) o Favorito (-) y su rendimiento AH
                         const isSubjectHome = sameTeamName(rowHome, teamName);
-                        const rowAhFloat = parseFloat(rowAh);
+                        const rowAhFloat = (window.OuContextAnalyzer && typeof window.OuContextAnalyzer.parseAhNum === 'function')
+                            ? window.OuContextAnalyzer.parseAhNum(rowAh)
+                            : parseFloat(rowAh);
                         let isNoFavLoseRow = false;
                         let isFavCoverRow = false;
                         let isAhCoverRow = false;
-                        const hasValidAh = Number.isFinite(rowAhFloat) && !!score;
+                        let ahCellHtml = esc(rowAh);
+                        const hasValidAh = rowAhFloat !== null && Number.isFinite(rowAhFloat) && !!score;
                         if (hasValidAh) {
                             // Convención NowGoal: +AH = Local favorito (da goles), -AH = Visitante favorito (da goles)
                             const ahMargin = isSubjectHome
                                 ? ((score.home - score.away) - rowAhFloat)
                                 : ((score.away - score.home) + rowAhFloat);
                             isAhCoverRow = ahMargin > 0.01; // Cubre o Medio Cubre (excluye Push/Nulo y fallos)
+                            if (ahMargin > 0.01) {
+                                ahCellHtml = `<span class="ctx-ah-chip is-cover" title="Supera AH (${esc(rowAh)})">${esc(rowAh)} ✓</span>`;
+                            } else if (ahMargin < -0.01) {
+                                ahCellHtml = `<span class="ctx-ah-chip is-fail" title="No cubre AH (${esc(rowAh)})">${esc(rowAh)} ✕</span>`;
+                            } else {
+                                ahCellHtml = `<span class="ctx-ah-chip is-push" title="Nulo AH (${esc(rowAh)})">${esc(rowAh)} =</span>`;
+                            }
 
                             const teamPressure = isSubjectHome ? rowAhFloat : -rowAhFloat;
                             const goalDiff = (isSubjectHome ? score.home : score.away) - (isSubjectHome ? score.away : score.home);
@@ -11854,9 +12506,23 @@
                             : ((ou, sc, loading) => loading ? '<span class="th-ou-pill is-loading">···</span>' : (ou ? `<span class="th-ou-pill">${esc(ou)}</span>` : '<span class="text-muted" style="font-size:.62rem;">-</span>'));
                         const rowOuCellHtml = renderOuFn(effRowOu, rowScore, isRowOuLoading);
                         const mobileOuCellHtml = effRowOu ? renderOuFn(effRowOu, rowScore, false) : (isRowOuLoading ? renderOuFn('', rowScore, true) : '');
+                        if (isInitialVisible) {
+                            initialOuRows.push({
+                                score: rowScore,
+                                ou: effRowOu,
+                                rival: rival,
+                                isLoading: isRowOuLoading,
+                            });
+                            initialAhRows.push({
+                                score: rowScore,
+                                ah: rowAh,
+                                rival: rival,
+                                teamIsHome: isSubjectHome,
+                            });
+                        }
 
                         // 1. Fila de Escritorio (PC - 100% Idéntica)
-                        tableRows.push(`<tr class="pre-context-row pre-context-result-${result}" data-venue-mode="${mode}" data-context-league="${esc(leagueId)}" data-context-result="${result}" data-context-ah="${esc(rowAh)}" data-same-ha="${isSameHa ? '1' : '0'}" data-ah-cover="${isAhCoverRow ? '1' : '0'}" data-ah-valid="${hasValidAh ? '1' : '0'}" data-obsolete="${isObsoleteRow ? '1' : '0'}" data-no-fav-lose="${isNoFavLoseRow ? '1' : '0'}" data-fav-cover="${isFavCoverRow ? '1' : '0'}" data-same-league="${sameLeague ? '1' : '0'}" data-rival-name="${esc(rival)}" data-rival-id="${esc(rivalTeamId)}" ${isRowHidden ? 'style="display:none;" hidden' : ''}>
+                        tableRows.push(`<tr class="pre-context-row pre-context-result-${result}" data-venue-mode="${mode}" data-context-league="${esc(leagueId)}" data-context-result="${result}" data-context-ah="${esc(rowAh)}" data-team-is-home="${isSubjectHome ? '1' : '0'}" data-row-date="${esc(rowDate)}" data-same-ha="${isSameHa ? '1' : '0'}" data-ah-cover="${isAhCoverRow ? '1' : '0'}" data-ah-valid="${hasValidAh ? '1' : '0'}" data-obsolete="${isObsoleteRow ? '1' : '0'}" data-no-fav-lose="${isNoFavLoseRow ? '1' : '0'}" data-fav-cover="${isFavCoverRow ? '1' : '0'}" data-same-league="${sameLeague ? '1' : '0'}" data-rival-name="${esc(rival)}" data-rival-id="${esc(rivalTeamId)}" ${isRowHidden ? 'style="display:none;" hidden' : ''}>
                             <td class="ctx-date" title="${esc(rowDate)}"><span class="pre-context-date-content"><label class="pre-context-pick-cb-wrap" title="Seleccionar '${esc(rival)}' en el comparador de abajo"><input type="checkbox" class="pre-context-pick-checkbox" data-rival-name="${esc(rival)}" data-rival-role="${esc(role)}" onchange="toggleRivalPickCheckbox(this, event, '${esc(role)}', '${esc(rival)}')"></label>${venueBadge}<span>${esc(shortRowDate)}</span></span></td>
                             <td class="ctx-league">${esc(leagueId)}</td>
                             <td class="ctx-rival" title="${esc(rival)}">
@@ -11871,9 +12537,9 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="ctx-ou" data-ou-mid="${esc(cleanRowMid)}" data-ou-score="${esc(rowScore)}" data-ou-loaded="${rowOuLoadedAttr}">${rowOuCellHtml}</td>
+                            <td class="ctx-ou" data-ou-mid="${esc(cleanRowMid)}" data-ou-score="${esc(rowScore)}" data-ou-val="${esc(effRowOu)}" data-ou-loaded="${rowOuLoadedAttr}">${rowOuCellHtml}</td>
                             <td class="ctx-score">${esc(rowScore)}</td>
-                            <td class="ctx-ah"${isAhCoverRow ? ' title="Supera el hándicap asiático"' : ''}>${esc(rowAh)}</td>
+                            <td class="ctx-ah" data-raw-ah="${esc(rowAh)}" title="${esc(rowAh)}">${ahCellHtml}</td>
                             <td class="ctx-stats"><button type="button" class="pre-context-stats-btn" data-match-id="${esc(rowMatchId)}" data-parent-match-id="${esc(parentMatchId)}" data-row-home="${esc(rowHome)}" data-row-away="${esc(rowAway)}" data-row-score="${esc(rowScore)}" data-row-date="${esc(rowDate)}" data-row-ah="${esc(rowAh)}" data-row-ou="${esc(effRowOu || rowOu)}" data-row-home-red="${esc(rowHomeRed)}" data-row-away-red="${esc(rowAwayRed)}" data-league-id="${esc(leagueId)}" onclick="loadPreContextRowMatchStats(this, event)" title="Ver estadísticas de este partido (Ataques peligrosos, Tiros, Córners)"><i class="fa-solid fa-chart-simple me-1"></i>Stats</button></td>
                             <td class="ctx-col3"><button type="button" class="pre-context-col3-btn" data-match-id="${esc(rowMatchId)}" data-parent-match-id="${esc(parentMatchId)}" data-parent-home="${esc(current.home_name || pc?.home_name || currentHome)}" data-parent-away="${esc(current.away_name || pc?.away_name || currentAway)}" data-current-ah="${esc(parentCurrentAh)}" data-row-role="${esc(role)}" data-row-date="${esc(rowDate)}" data-row-home="${esc(rowHome)}" data-row-away="${esc(rowAway)}" data-row-home-id="${esc(rowHomeId)}" data-row-away-id="${esc(rowAwayId)}" data-row-score="${esc(rowScore)}" data-row-ah="${esc(rowAh)}" data-row-ou="${esc(effRowOu || rowOu)}" onclick="loadPreContextRowCol3(this, event)" title="Ver ficha H2H Col3 debajo"><i class="fa-regular fa-eye me-1"></i>Col3</button></td>
                             <td class="ctx-mov"><button type="button" class="pre-context-mov-btn" data-match-id="${esc(rowMatchId)}" data-parent-match-id="${esc(parentMatchId)}" data-current-ah="${esc(parentCurrentAh)}" data-row-date="${esc(rowDate)}" data-row-home="${esc(rowHome)}" data-row-away="${esc(rowAway)}" data-row-score="${esc(rowScore)}" data-row-ah="${esc(rowAh)}" data-row-ou="${esc(effRowOu || rowOu)}" onclick="loadPreContextRowMovHistorico(this, event)" title="Ver H2H histórico directo debajo"><i class="fa-solid fa-chart-line me-1"></i>Mov.</button></td>
@@ -11894,7 +12560,7 @@
                         const homeIsWinner = score && score.home > score.away;
                         const awayIsWinner = score && score.away > score.home;
 
-                        mobileCards.push(`<div class="mismarcadores-match-card res-${result.toLowerCase()} pre-context-row pre-context-result-${result}" data-venue-mode="${mode}" data-context-league="${esc(leagueId)}" data-context-result="${result}" data-context-ah="${esc(rowAh)}" data-same-ha="${isSameHa ? '1' : '0'}" data-ah-cover="${isAhCoverRow ? '1' : '0'}" data-ah-valid="${hasValidAh ? '1' : '0'}" data-obsolete="${isObsoleteRow ? '1' : '0'}" data-no-fav-lose="${isNoFavLoseRow ? '1' : '0'}" data-fav-cover="${isFavCoverRow ? '1' : '0'}" data-same-league="${sameLeague ? '1' : '0'}" data-rival-name="${esc(rival)}" data-rival-id="${esc(rivalTeamId)}" ${isRowHidden ? 'style="display:none;" hidden' : ''}>
+                        mobileCards.push(`<div class="mismarcadores-match-card res-${result.toLowerCase()} pre-context-row pre-context-result-${result}" data-venue-mode="${mode}" data-context-league="${esc(leagueId)}" data-context-result="${result}" data-context-ah="${esc(rowAh)}" data-row-date="${esc(rowDate)}" data-same-ha="${isSameHa ? '1' : '0'}" data-ah-cover="${isAhCoverRow ? '1' : '0'}" data-ah-valid="${hasValidAh ? '1' : '0'}" data-obsolete="${isObsoleteRow ? '1' : '0'}" data-no-fav-lose="${isNoFavLoseRow ? '1' : '0'}" data-fav-cover="${isFavCoverRow ? '1' : '0'}" data-same-league="${sameLeague ? '1' : '0'}" data-rival-name="${esc(rival)}" data-rival-id="${esc(rivalTeamId)}" ${isRowHidden ? 'style="display:none;" hidden' : ''}>
                             <div class="mm-match-meta">
                                 <div class="mm-meta-left">
                                     <span class="mm-date">${esc(rowDate)}</span>
@@ -11902,7 +12568,7 @@
                                     <span class="mm-league" title="Liga ID ${esc(leagueId)}"><i class="fa-solid fa-trophy me-1"></i>${esc(leagueId)}</span>
                                 </div>
                                 <div class="mm-meta-right">
-                                    <span class="mm-ah-badge">AH ${esc(rowAh)}</span>
+                                    <span class="mm-ah-badge">AH ${ahCellHtml}</span>
                                     <span class="mm-ou-slot" data-ou-mid="${esc(cleanRowMid)}" data-ou-score="${esc(rowScore)}" data-ou-loaded="${rowOuLoadedAttr}" style="margin-right:3px;">${mobileOuCellHtml}</span>
                                     <span class="mm-res-badge is-${result.toLowerCase()}" title="${result === 'W' ? 'Ganado' : (result === 'L' ? 'Perdido' : 'Empate')}">${resLetter}</span>
                                 </div>
@@ -11941,7 +12607,7 @@
                         </div>`);
                     });
 
-                    return { tableRows: tableRows.join(''), mobileCards: mobileCards.join(''), matchingCount: modeMatchingCount, visibleCount: modeVisCount };
+                    return { tableRows: tableRows.join(''), mobileCards: mobileCards.join(''), matchingCount: modeMatchingCount, visibleCount: modeVisCount, ouRows: initialOuRows, ahRows: initialAhRows, hasDateGap: modeGapTriggered, afterGapCount: modeAfterGapCount, gapDays: modeGapDays };
                 };
 
                 const specificData = buildRows(venueMatches, 'specific');
@@ -11962,9 +12628,17 @@
                 const ahCoverPct = ahValidCount > 0 ? Math.round((ahCoverCount / ahValidCount) * 100) : 0;
                 const ahCoverLabel = ahValidCount > 0 ? `Supera AH: ${ahCoverCount}/${ahValidCount} (${ahCoverPct}%)` : 'Supera AH: 0/0';
                 const sameHaLabel = sameHaCount > 0 ? `Mismo AH: ${sameHaCount} · ✓${sameHaCoverCount}` : 'Mismo AH: 0';
-                const summaryHtml = `<div class="pre-context-summary"><div class="pre-summary-group"><span class="is-win" data-summary-result="W">V ${wins}</span><span class="is-draw" data-summary-result="D">E ${draws}</span><span class="is-loss" data-summary-result="L">D ${losses}</span></div><div class="pre-summary-group"><span class="is-ah-cover" data-summary-ah-cover="1" title="Partidos visibles donde el equipo supera el hándicap asiático">${ahCoverLabel}</span><span class="is-same-ha" data-summary-same-ha="1" title="Partidos visibles con el mismo hándicap actual y cuántas veces lo superó">${sameHaLabel}</span></div></div>`;
+                const ahSummaryContent = (window.OuContextAnalyzer && typeof window.OuContextAnalyzer.buildTeamAhSummaryHtml === 'function')
+                    ? window.OuContextAnalyzer.buildTeamAhSummaryHtml(initialData.ahRows || [], teamTargetAhRaw, role)
+                    : '';
+                const fallbackSummaryInner = `<div class="pre-summary-group"><span class="is-win" data-summary-result="W">V ${wins}</span><span class="is-draw" data-summary-result="D">E ${draws}</span><span class="is-loss" data-summary-result="L">D ${losses}</span></div><div class="pre-summary-group"><span class="is-ah-cover" data-summary-ah-cover="1" title="Partidos visibles donde el equipo supera el hándicap asiático">${ahCoverLabel}</span><span class="is-same-ha" data-summary-same-ha="1" title="Partidos visibles con el mismo hándicap actual y cuántas veces lo superó">${sameHaLabel}</span></div>`;
+                const summaryHtml = `<div class="pre-context-summary" data-ah-summary-slot="1" data-side-role="${esc(role)}" data-target-ah="${esc(teamTargetAhRaw)}">${ahSummaryContent || fallbackSummaryInner}</div>`;
+                const ouSummaryContent = (typeof buildTeamOuMiniSummaryHtml === 'function')
+                    ? buildTeamOuMiniSummaryHtml(initialData.ouRows || [], teamTargetOuRaw)
+                    : '';
+                const ouSummaryHtml = `<div class="pre-context-ou-summary" data-ou-summary-slot="1" data-target-ou="${esc(teamTargetOuRaw)}"${ouSummaryContent ? '' : ' style="display:none;"'}>${ouSummaryContent}</div>`;
 
-                return `<div class="pre-context-team" data-default-role="${esc(role)}" data-expanded="0">
+                return `<div class="pre-context-team" data-default-role="${esc(role)}" data-expanded="0" data-show-date-gap="0">
                     <div class="pre-context-team-head">
                         <div class="pre-context-team-title-wrap">
                             <span class="pre-context-team-name pre-context-rival-name-link" data-team-name="${esc(teamName)}" data-team-id="${esc(role === 'home' ? (current.home_id || pc?.home_id || '') : (current.away_id || pc?.away_id || ''))}" onclick="openTeamHistoryPopup('${esc(teamName)}', '', '${esc(parentMatchId)}', '${esc(currentLeagueId)}', event, '${esc(role === 'home' ? (current.home_id || pc?.home_id || '') : (current.away_id || pc?.away_id || ''))}', '${esc(opponentTeam)}', '${neutralLeague ? 'all' : (role === 'home' ? 'home' : 'away')}', '${neutralLeague ? 'all' : (role === 'home' ? 'away' : 'home')}')" title="Ver historial completo de ${esc(teamName)} (Casa, Fuera, AH)">${esc(teamName)}</span>
@@ -11975,6 +12649,7 @@
                     </div>
                     ${totalTableRows ? `
                     ${summaryHtml}
+                    ${ouSummaryHtml}
                     <!-- Vista Escritorio (PC): Tabla completa intacta -->
                     <div class="pre-context-table-responsive" style="overflow-x:auto; -webkit-overflow-scrolling:touch; width:100%;">
                         <table class="pre-context-table">
@@ -11988,6 +12663,9 @@
                     </div>
                     <div class="pre-context-expand-wrap" style="display:${showInitialExpand ? 'block' : 'none'}; padding:4px 6px; border-top:1px solid #e2e8f0; background:#f8fafc; text-align:center;">
                         <button type="button" class="pre-context-expand-btn" onclick="togglePreContextTeamExpand(this, event)" style="width:100%; border:1px solid #93c5fd; background:#ffffff; color:#1d4ed8; border-radius:5px; font-size:.62rem; font-weight:800; padding:3px 8px; cursor:pointer; line-height:1.25;">${showInitialExpand ? `<i class="fa-solid fa-angles-down me-1"></i>Ver ${initialTotalMatching - initialVisCount} más (Mostrar todos los ${initialTotalMatching})` : ''}</button>
+                    </div>
+                    <div class="pre-context-date-gap-wrap" style="display:${initialData.hasDateGap ? 'block' : 'none'}; padding:4px 6px; border-top:1px solid #fde68a; background:#fffbeb; text-align:center;">
+                        <button type="button" class="pre-context-date-gap-btn" onclick="togglePreContextTeamDateGap(this, event)" style="width:100%; border:1px solid #f59e0b; background:#ffffff; color:#b45309; border-radius:5px; font-size:.62rem; font-weight:800; padding:3px 8px; cursor:pointer; line-height:1.25;">${initialData.hasDateGap ? `<i class="fa-solid fa-calendar-xmark me-1"></i>Salto de ${initialData.gapDays} días · Mostrar ${initialData.afterGapCount} ${initialData.afterGapCount === 1 ? 'partido anterior' : 'partidos anteriores'}` : ''}</button>
                     </div>
                     <div class="pre-context-filter-empty">Sin partidos disponibles</div>`
                     : '<div class="pre-context-empty">Sin historial previo disponible</div>'}
@@ -12197,14 +12875,21 @@
                 const momentRefDate = isPrevious
                     ? pickValidMatchDate(moment?.date)
                     : (pickValidMatchDate(pc?.date, pc?.start_time, pc?.start_time_utc, moment?.date, current.date, pc?.match_date) || new Date().toISOString().slice(0, 10));
+                const momentTargetOu = isPrevious
+                    ? (window.OuContextAnalyzer ? window.OuContextAnalyzer.pickValidOu(moment?.ou_line, moment?.goal_line, moment?.ou) : (moment?.ou_line || moment?.goal_line || ''))
+                    : parentCurrentOu;
+                const momentTargetAh = isPrevious
+                    ? (window.OuContextAnalyzer ? window.OuContextAnalyzer.pickValidAh(moment?.ah_line, moment?.ah) : (moment?.ah_line ?? ''))
+                    : parentCurrentAh;
                 return `<section class="pre-context-moment">
                     <div class="pre-context-moment-head"><div class="pre-context-moment-title">${title}</div><div class="pre-context-moment-meta" data-all-text="${esc(metaText)}" data-same-league-text="${esc(filteredMetaText)}">${esc(currentLeagueId ? filteredMetaText : metaText)}</div>${parentMatchId ? `<div class="pv2-ficha-actions"><button type="button" class="pv2-ficha-btn" onclick="window.PatternSearchV2 && window.PatternSearchV2.toggleFichaTags('${esc(parentMatchId)}', this, event)" title="Analizar etiquetas de Local, Visitante y Rivales Comunes"><i class="fa-solid fa-tags"></i>Etiquetas</button><button type="button" class="pv2-ficha-btn pv2-ficha-btn--v2" onclick="window.PatternSearchV2 && window.PatternSearchV2.openInNewTab('${esc(parentMatchId)}', this)" title="Abrir Búsqueda Patrón 2.0 en nueva pestaña (Formato Explorador)"><i class="fa-solid fa-wand-magic-sparkles"></i>Patrón 2.0</button></div>` : ''}<button type="button" class="pre-context-full-open" onclick="${parentMatchId ? `window.open('/ficha-completa/' + encodeURIComponent('${esc(parentMatchId)}'), '_blank')` : `openPreContextFullPopup(this.closest('.pre-context-moment'))`}" title="${parentMatchId ? 'Abrir Ficha Completa interactiva en una nueva pestaña' : 'Abrir tablas, fichas y comparador en una ventana amplia'}"><i class="fa-solid fa-up-right-from-square me-1"></i>Ficha completa</button></div>
                     <div class="pv2-ficha-tags-slot" style="display:none;"></div>
+                    <div class="pre-context-ou-verdict-slot" data-ou-verdict-slot="1" data-target-ou="${esc(momentTargetOu)}" data-target-ah="${esc(momentTargetAh)}" data-home-name="${esc(momentHome)}" data-away-name="${esc(momentAway)}" style="display:none;"></div>
                     ${mobileTabsHtml}
                     <div class="pre-context-content-grid">
                         <div class="pre-context-team-grid">
-                            ${renderTeam(momentHome, 'home', moment.home_matches, (moment.home_matches_all && moment.home_matches_all.length) ? moment.home_matches_all : ((pc?.recent_home_matches_all && pc.recent_home_matches_all.length) ? pc.recent_home_matches_all : ((pc?.recent_home_matches_same_league_general && pc.recent_home_matches_same_league_general.length) ? pc.recent_home_matches_same_league_general : moment.home_matches)), homeAllVenues, allVenues, momentRefDate)}
-                            ${renderTeam(momentAway, 'away', moment.away_matches, (moment.away_matches_all && moment.away_matches_all.length) ? moment.away_matches_all : ((pc?.recent_away_matches_all && pc.recent_away_matches_all.length) ? pc.recent_away_matches_all : ((pc?.recent_away_matches_same_league_general && pc.recent_away_matches_same_league_general.length) ? pc.recent_away_matches_same_league_general : moment.away_matches)), awayAllVenues, allVenues, momentRefDate)}
+                            ${renderTeam(momentHome, 'home', moment.home_matches, (moment.home_matches_all && moment.home_matches_all.length) ? moment.home_matches_all : ((pc?.recent_home_matches_all && pc.recent_home_matches_all.length) ? pc.recent_home_matches_all : ((pc?.recent_home_matches_same_league_general && pc.recent_home_matches_same_league_general.length) ? pc.recent_home_matches_same_league_general : moment.home_matches)), homeAllVenues, allVenues, momentRefDate, momentTargetAh, momentTargetOu)}
+                            ${renderTeam(momentAway, 'away', moment.away_matches, (moment.away_matches_all && moment.away_matches_all.length) ? moment.away_matches_all : ((pc?.recent_away_matches_all && pc.recent_away_matches_all.length) ? pc.recent_away_matches_all : ((pc?.recent_away_matches_same_league_general && pc.recent_away_matches_same_league_general.length) ? pc.recent_away_matches_same_league_general : moment.away_matches)), awayAllVenues, allVenues, momentRefDate, momentTargetAh, momentTargetOu)}
                         </div>
                         <aside class="sofa-inline-column" aria-label="Clasificación de la competición"></aside>
                     </div>
@@ -12266,11 +12951,11 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             const filterDisabled = !currentLeague;
             const hasPrevious = !!previous;
 
-            return `<div class="pre-context-panel" data-match-id="${esc(parentMatchId)}" data-current-league="${esc(currentLeague)}" data-neutral="${currentNeutral ? '1' : '0'}">
+            return `<div class="pre-context-panel" data-match-id="${esc(parentMatchId)}" data-parent-match-id="${esc(parentMatchId)}" data-current-league="${esc(currentLeague)}" data-current-ou="${esc(parentCurrentOu)}" data-current-ah="${esc(parentCurrentAh)}" data-neutral="${currentNeutral ? '1' : '0'}">
                 <div class="pre-context-head">
                     <div class="pre-context-title"><i class="fa-solid fa-clock-rotate-left me-1"></i>Contexto previo</div>
                     <div class="pre-context-actions">
-                        <button type="button" class="league-table-trigger pre-context-standings-btn" data-home-name="${esc(current.home_name || currentHome)}" data-away-name="${esc(current.away_name || currentAway)}" data-home-id="${esc(current.home_id || pc?.home_id || '')}" data-away-id="${esc(current.away_id || pc?.away_id || '')}" data-league-name="${esc(current.league_name || pc?.league_name || pc?.league || '')}" data-nowgoal-league-id="${esc(current.league_id || pc?.league_id || currentLeagueId)}" data-match-date="${esc(current.date || pc?.match_date || pc?.date || '')}" data-match-id="${esc(parentMatchId)}" data-handicap="${esc(parentCurrentAh)}" data-goal-line="${esc(pc?.main_match_odds?.goals_linea || pc?.goal_line || pc?.ou_line || '2.5')}" aria-expanded="false"><i class="fa-solid fa-ranking-star"></i><span>Ver tabla</span></button>
+                        <button type="button" class="league-table-trigger pre-context-standings-btn" data-home-name="${esc(current.home_name || currentHome)}" data-away-name="${esc(current.away_name || currentAway)}" data-home-id="${esc(current.home_id || pc?.home_id || '')}" data-away-id="${esc(current.away_id || pc?.away_id || '')}" data-league-name="${esc(current.league_name || pc?.league_name || pc?.league || '')}" data-nowgoal-league-id="${esc(current.league_id || pc?.league_id || currentLeagueId)}" data-match-date="${esc(current.date || pc?.match_date || pc?.date || '')}" data-match-id="${esc(parentMatchId)}" data-handicap="${esc(parentCurrentAh)}" data-goal-line="${esc(parentCurrentOu || pc?.main_match_odds?.goals_linea || pc?.goal_line || pc?.ou_line || '2.5')}" aria-expanded="false"><i class="fa-solid fa-ranking-star"></i><span>Ver tabla</span></button>
                         <label class="pre-context-league-filter" title="${currentNeutral ? 'Liga neutral: se muestran automáticamente los últimos 10 partidos de todas las localías' : 'Cambiar a los últimos 5 partidos totales (Casa + Fuera); puedes expandir y contraer'}"><input type="checkbox" class="pre-filter-recent5" onchange="applyPreMatchContextFilters(this)" ${currentNeutral ? 'checked disabled' : ''}> Últimos ${currentNeutral ? 10 : 5} totales</label>
                         <label class="pre-context-league-filter" title="${filterDisabled ? 'No se pudo identificar la liga actual' : `Mostrar solo la liga ID ${esc(currentLeague)}`}"><input type="checkbox" class="pre-filter-league" onchange="applyPreMatchContextFilters(this)" ${filterDisabled ? 'disabled' : 'checked'}> Liga actual${currentLeague ? ` (${esc(currentLeague)})` : ''}</label>
                         <label class="pre-context-league-filter" title="Ocultar partidos con más de 6 meses de diferencia respecto a la fecha del partido (desmarca para ver obsoletos)"><input type="checkbox" class="pre-filter-no-obsolete" onchange="applyPreMatchContextFilters(this)" checked> ≤ 6 meses</label>
@@ -14695,6 +15380,16 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             applyPreMatchContextFilters(team);
         }
 
+        function togglePreContextTeamDateGap(btn, event) {
+            if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+            const team = btn?.closest('.pre-context-team');
+            if (!team) return;
+            const nextShow = team.dataset.showDateGap === '1' ? '0' : '1';
+            team.dataset.showDateGap = nextShow;
+            team.dataset.expanded = nextShow === '1' ? '1' : '0';
+            applyPreMatchContextFilters(team);
+        }
+
         function applyPreMatchContextFilters(element) {
             if (!element) return;
             const panel = element.closest('.pre-context-panel');
@@ -14703,6 +15398,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             if (element.classList && element.classList.contains('pre-filter-recent5')) {
                 panel.querySelectorAll('.pre-context-team').forEach(t => {
                     t.dataset.expanded = '0';
+                    t.dataset.showDateGap = '0';
                 });
             }
 
@@ -14778,10 +15474,32 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
 
                 let totalMatching = 0;
                 let tableVisCount = 0;
+                const showDateGap = team.dataset.showDateGap === '1';
+                const maxGapMs = (typeof HISTORY_DATE_GAP_MAX_DAYS === 'number' ? HISTORY_DATE_GAP_MAX_DAYS : 45) * 86400000;
+                let prevRowMs = null;
+                let gapTriggered = false;
+                let gapDays = 0;
+                let afterGapCount = 0;
+                let firstAfterGapMarked = false;
+
                 mainRows.forEach(row => {
+                    row.classList.remove('is-after-date-gap');
                     const detailRow = row.nextElementSibling && row.nextElementSibling.classList.contains('pre-context-detail-row')
                         ? row.nextElementSibling : null;
-                    const matched = matchesFilters(row);
+                    const matchedBase = matchesFilters(row);
+                    if (matchedBase) {
+                        const rowDateMs = typeof parseMatchDateMs === 'function' ? parseMatchDateMs(row.dataset.rowDate || '') : null;
+                        if (!gapTriggered && prevRowMs !== null && rowDateMs !== null) {
+                            const diffMs = Math.abs(prevRowMs - rowDateMs);
+                            if (diffMs > maxGapMs) {
+                                gapTriggered = true;
+                                gapDays = Math.round(diffMs / 86400000);
+                            }
+                        }
+                        if (rowDateMs !== null && !gapTriggered) prevRowMs = rowDateMs;
+                        if (gapTriggered) afterGapCount += 1;
+                    }
+                    const matched = matchedBase && (showDateGap || !gapTriggered);
                     if (matched) totalMatching += 1;
                     const visible = matched && (isExpanded || tableVisCount < defaultLimit);
                     row.style.display = visible ? '' : 'none';
@@ -14795,6 +15513,10 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                     }
 
                     if (visible) {
+                        if (showDateGap && gapTriggered && !firstAfterGapMarked) {
+                            row.classList.add('is-after-date-gap');
+                            firstAfterGapMarked = true;
+                        }
                         tableVisCount++;
                         const result = row.dataset.contextResult;
                         if (Object.prototype.hasOwnProperty.call(counts, result)) counts[result] += 1;
@@ -14809,9 +15531,20 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 visibleCount = tableVisCount;
 
                 let mobileVisCount = 0;
+                let prevCardMs = null;
+                let cardGapTriggered = false;
                 mobileCards.forEach(card => {
                     const detailContainer = card.querySelector('.mm-detail-container');
-                    const matched = matchesFilters(card);
+                    const matchedBase = matchesFilters(card);
+                    if (matchedBase) {
+                        const cardDateMs = typeof parseMatchDateMs === 'function' ? parseMatchDateMs(card.dataset.rowDate || '') : null;
+                        if (!cardGapTriggered && prevCardMs !== null && cardDateMs !== null) {
+                            const diffMs = Math.abs(prevCardMs - cardDateMs);
+                            if (diffMs > maxGapMs) cardGapTriggered = true;
+                        }
+                        if (cardDateMs !== null && !cardGapTriggered) prevCardMs = cardDateMs;
+                    }
+                    const matched = matchedBase && (showDateGap || !cardGapTriggered);
                     const visible = matched && (isExpanded || mobileVisCount < defaultLimit);
                     card.style.display = visible ? 'flex' : 'none';
                     card.hidden = !visible;
@@ -14857,6 +15590,29 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                     }
                 }
 
+                const dateGapWrap = team.querySelector('.pre-context-date-gap-wrap');
+                const dateGapBtn = team.querySelector('.pre-context-date-gap-btn');
+                if (dateGapWrap && dateGapBtn) {
+                    if (gapTriggered && afterGapCount > 0) {
+                        dateGapWrap.style.display = 'block';
+                        if (showDateGap) {
+                            dateGapWrap.style.borderTopColor = '#e2e8f0';
+                            dateGapWrap.style.background = '#f8fafc';
+                            dateGapBtn.style.borderColor = '#cbd5e1';
+                            dateGapBtn.style.color = '#475569';
+                            dateGapBtn.innerHTML = `<i class="fa-solid fa-angles-up me-1"></i>Ocultar ${afterGapCount} ${afterGapCount === 1 ? 'partido tras salto' : 'partidos tras salto'} (${gapDays}d)`;
+                        } else {
+                            dateGapWrap.style.borderTopColor = '#fde68a';
+                            dateGapWrap.style.background = '#fffbeb';
+                            dateGapBtn.style.borderColor = '#f59e0b';
+                            dateGapBtn.style.color = '#b45309';
+                            dateGapBtn.innerHTML = `<i class="fa-solid fa-calendar-xmark me-1"></i>Salto de ${gapDays} días · Mostrar ${afterGapCount} ${afterGapCount === 1 ? 'partido anterior' : 'partidos anteriores'}`;
+                        }
+                    } else {
+                        dateGapWrap.style.display = 'none';
+                    }
+                }
+
                 const table = team.querySelector('.pre-context-table');
                 if (table) table.style.display = mainRows.length && !visibleCount ? 'none' : '';
 
@@ -14872,13 +15628,24 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
 
                 const summaryDiv = team.querySelector('.pre-context-summary');
                 if (summaryDiv) {
-                    const ahCoverPct = ahValidCount > 0 ? Math.round((ahCoverCount / ahValidCount) * 100) : 0;
-                    const ahCoverLabel = ahValidCount > 0 ? `Supera AH: ${ahCoverCount}/${ahValidCount} (${ahCoverPct}%)` : 'Supera AH: 0/0';
-                    const sameHaLabel = sameHaCount > 0 ? `Mismo AH: ${sameHaCount} · ✓${sameHaCoverCount}` : 'Mismo AH: 0';
-                    summaryDiv.style.display = mainRows.length && !visibleCount ? 'none' : 'flex';
-                    summaryDiv.innerHTML = `<div class="pre-summary-group"><span class="is-win" data-summary-result="W">V ${counts.W}</span><span class="is-draw" data-summary-result="D">E ${counts.D}</span><span class="is-loss" data-summary-result="L">D ${counts.L}</span></div><div class="pre-summary-group"><span class="is-ah-cover" data-summary-ah-cover="1" title="Partidos visibles donde el equipo supera el hándicap asiático">${ahCoverLabel}</span><span class="is-same-ha" data-summary-same-ha="1" title="Partidos visibles con el mismo hándicap actual y cuántas veces lo superó">${sameHaLabel}</span></div>`;
+                    if (mainRows.length && !visibleCount) {
+                        summaryDiv.style.display = 'none';
+                    } else {
+                        const ahCoverPct = ahValidCount > 0 ? Math.round((ahCoverCount / ahValidCount) * 100) : 0;
+                        const ahCoverLabel = ahValidCount > 0 ? `Supera AH: ${ahCoverCount}/${ahValidCount} (${ahCoverPct}%)` : 'Supera AH: 0/0';
+                        const sameHaLabel = sameHaCount > 0 ? `Mismo AH: ${sameHaCount} · ✓${sameHaCoverCount}` : 'Mismo AH: 0';
+                        summaryDiv.style.display = 'flex';
+                        summaryDiv.innerHTML = `<div class="pre-summary-group"><span class="is-win" data-summary-result="W">V ${counts.W}</span><span class="is-draw" data-summary-result="D">E ${counts.D}</span><span class="is-loss" data-summary-result="L">D ${counts.L}</span></div><div class="pre-summary-group"><span class="is-ah-cover" data-summary-ah-cover="1" title="Partidos visibles donde el equipo supera el hándicap asiático">${ahCoverLabel}</span><span class="is-same-ha" data-summary-same-ha="1" title="Partidos visibles con el mismo hándicap actual y cuántas veces lo superó">${sameHaLabel}</span></div>`;
+                    }
+                }
+                const ouSummaryDiv = team.querySelector('.pre-context-ou-summary');
+                if (ouSummaryDiv && mainRows.length && !visibleCount) {
+                    ouSummaryDiv.style.display = 'none';
                 }
             });
+            if (typeof refreshOuMiniSummariesInDom === 'function') {
+                refreshOuMiniSummariesInDom(panel);
+            }
             if (typeof hydrateVisiblePreContextOu === 'function') {
                 hydrateVisiblePreContextOu(panel);
             }
@@ -20447,12 +21214,14 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
         window._currentTeamHistoryVenueFilter = 'all';
         window._currentTeamHistoryCommonFilter = false;
         window._currentTeamHistoryLeagueFilter = false;
+        window._currentTeamHistoryShowDateGap = false;
         window._currentTeamHistorySearchQuery = '';
         window._teamHistoryLimit = 10;
 
         // Filtros para el panel del rival visitante
         window._currentOpponentVenueFilter = 'all';
         window._currentOpponentLeagueFilter = false;
+        window._currentOpponentShowDateGap = false;
         window._currentOpponentSearchQuery = '';
         window._opponentHistoryLimit = 10;
 
@@ -20795,6 +21564,30 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
 
         function toggleOpponentLeagueFilter(cb) {
             window._currentOpponentLeagueFilter = !!(cb && cb.checked);
+            renderTeamHistoryModalContent();
+            if (window._activeInlineParentMatchId) renderTeamHistoryInlineContent(window._activeInlineParentMatchId);
+        }
+
+        function toggleTeamHistoryDateGap(forceShow) {
+            const next = typeof forceShow === 'boolean' ? forceShow : !window._currentTeamHistoryShowDateGap;
+            window._currentTeamHistoryShowDateGap = next;
+            if (next) {
+                window._teamHistoryLimit = 0;
+            } else if ((window._teamHistoryLimit ?? 10) === 0) {
+                window._teamHistoryLimit = 10;
+            }
+            renderTeamHistoryModalContent();
+            if (window._activeInlineParentMatchId) renderTeamHistoryInlineContent(window._activeInlineParentMatchId);
+        }
+
+        function toggleOpponentDateGap(forceShow) {
+            const next = typeof forceShow === 'boolean' ? forceShow : !window._currentOpponentShowDateGap;
+            window._currentOpponentShowDateGap = next;
+            if (next) {
+                window._opponentHistoryLimit = 0;
+            } else if ((window._opponentHistoryLimit ?? 10) === 0) {
+                window._opponentHistoryLimit = 10;
+            }
             renderTeamHistoryModalContent();
             if (window._activeInlineParentMatchId) renderTeamHistoryInlineContent(window._activeInlineParentMatchId);
         }
@@ -21387,17 +22180,55 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                         headTitle.innerHTML = `<span class="text-primary">${escapeTeamHistoryHtml(leftData.team_name)}</span> <span class="text-muted fw-normal" style="font-size:.76rem;">vs</span> <span class="text-primary">${escapeTeamHistoryHtml(rightData.team_name)}</span>`;
                     }
 
+                    const targetCompCtx = resolveTargetComparisonContext(leftData, rightData, pMid);
+                    if (targetCompCtx) {
+                        ensureTargetComparisonH2hLoaded(targetCompCtx, pMid);
+                    }
+
+                    const cleanParallelPMid = String(pMid || '').replace(/\D/g, '');
+                    const parallelTargetOu = window.OuContextAnalyzer
+                        ? window.OuContextAnalyzer.pickValidOu(
+                            targetCompCtx?.actualRef?.ou,
+                            pm?.main_match_odds?.goals_linea,
+                            pm?.main_match_odds?.goals_ou,
+                            pm?.goal_line,
+                            pm?.goals_linea,
+                            pm?.ou_line,
+                            pm?.ou,
+                            pm?.current?.goal_line,
+                            pm?.current?.ou_line,
+                            pm?.pre_match_context?.current?.goal_line,
+                            pm?.pre_match_context?.current?.ou_line,
+                            cleanParallelPMid ? _teamHistoryOuCache?.[cleanParallelPMid] : ''
+                        )
+                        : '';
+                    const parallelTargetAh = window.OuContextAnalyzer
+                        ? window.OuContextAnalyzer.pickValidAh(
+                            targetCompCtx?.actualRef?.ah,
+                            pm?.handicap,
+                            pm?.main_match_odds?.ah_linea,
+                            pm?.ah_line,
+                            pm?.ah,
+                            pm?.current?.ah_line,
+                            pm?.pre_match_context?.current?.ah_line,
+                            pm?.candidate?.ah_real,
+                            pm?.candidate?.ah
+                        )
+                        : '';
+                    const parallelSubjectSide = targetCompCtx?.actualSide || 'left';
+
                     bodyEl.innerHTML = `
                         <div class="th-parallel-scroll">
                             <div class="th-parallel-grid">
                                 <div class="th-parallel-col">
-                                    ${renderTeamHistorySinglePanel(leftData, leftIsOpp, 'left')}
+                                    ${renderTeamHistorySinglePanel(leftData, leftIsOpp, 'left', targetCompCtx)}
                                 </div>
                                 <div class="th-parallel-col">
-                                    ${renderTeamHistorySinglePanel(rightData, rightIsOpp, 'right')}
+                                    ${renderTeamHistorySinglePanel(rightData, rightIsOpp, 'right', targetCompCtx)}
                                 </div>
                             </div>
                         </div>
+                        <div class="th-ou-compare-slot" data-th-ou-compare-slot="1" data-parent-match-id="${escapeTeamHistoryHtml(cleanParallelPMid)}" data-target-ou="${escapeTeamHistoryHtml(parallelTargetOu)}" data-target-ah="${escapeTeamHistoryHtml(parallelTargetAh)}" data-left-name="${escapeTeamHistoryHtml(leftData.team_name || '')}" data-right-name="${escapeTeamHistoryHtml(rightData.team_name || '')}" data-subject-side="${escapeTeamHistoryHtml(parallelSubjectSide)}"></div>
                         ${renderTeamHistoryCommonRivalsSection(leftData, rightData, leftIsOpp, rightIsOpp)}
                     `;
                 } else {
@@ -21433,12 +22264,34 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 }
                 bodyEl.innerHTML = renderTeamHistorySinglePanel(data, false);
             }
+            if (typeof refreshOuMiniSummariesInDom === 'function') refreshOuMiniSummariesInDom(bodyEl);
             hydrateVisibleTeamHistoryOu(bodyEl);
         }
 
         async function openTeamHistoryPopup(teamName, matchId, parentMatchId, leagueId, event, teamId, opponentName, defaultVenue, opponentDefaultVenue) {
             if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
             if (!teamName) return;
+
+            const clickedEl = (event && (event.currentTarget || event.target)) || null;
+            const clickedRow = (clickedEl && typeof clickedEl.closest === 'function') ? clickedEl.closest('.pre-context-row') : null;
+            const rowMetaBtn = clickedRow ? clickedRow.querySelector('.pre-context-mov-btn, .pre-context-stats-btn') : null;
+            const cleanPMidRef = String(parentMatchId || matchId || '').replace(/\D/g, '');
+            if (rowMetaBtn && rowMetaBtn.dataset) {
+                const rowCleanMid = String(rowMetaBtn.dataset.matchId || matchId || '').replace(/\D/g, '');
+                const cachedRowOu = (rowCleanMid && window._teamHistoryOuCache && window._teamHistoryOuCache[rowCleanMid]) || '';
+                window._currentTeamHistoryRefMatch = {
+                    parent_match_id: cleanPMidRef,
+                    match_id: rowCleanMid,
+                    home: String(rowMetaBtn.dataset.rowHome || '').trim(),
+                    away: String(rowMetaBtn.dataset.rowAway || '').trim(),
+                    date: String(rowMetaBtn.dataset.rowDate || '').trim(),
+                    score: String(rowMetaBtn.dataset.rowScore || '').trim(),
+                    ah: String(rowMetaBtn.dataset.rowAh || '').trim(),
+                    ou: String(rowMetaBtn.dataset.rowOu || cachedRowOu || '').trim(),
+                };
+            } else {
+                window._currentTeamHistoryRefMatch = null;
+            }
 
             const cleanTeam = String(teamName).trim();
             const pMid = String(parentMatchId || matchId || '').replace(/\D/g, '');
@@ -21518,11 +22371,13 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             window._currentTeamHistoryVenueFilter = resolvedTeamVenue;
             window._currentTeamHistoryCommonFilter = false;
             window._currentTeamHistoryLeagueFilter = hasCurrentLeague;
+            window._currentTeamHistoryShowDateGap = false;
             window._currentTeamHistorySearchQuery = '';
             window._teamHistoryLimit = 10;
 
             window._currentOpponentVenueFilter = resolvedOppVenue;
             window._currentOpponentLeagueFilter = hasCurrentLeague;
+            window._currentOpponentShowDateGap = false;
             window._currentOpponentSearchQuery = '';
             window._opponentHistoryLimit = 10;
 
@@ -21754,8 +22609,9 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             const targetLid = window._currentTeamHistoryLeagueId;
             const searchQuery = isOpponent ? (window._currentOpponentSearchQuery || '') : (window._currentTeamHistorySearchQuery || '');
             const currentLimit = isOpponent ? (window._opponentHistoryLimit ?? 10) : (window._teamHistoryLimit ?? 10);
+            const showDateGap = isOpponent ? !!window._currentOpponentShowDateGap : !!window._currentTeamHistoryShowDateGap;
 
-            const filtered = allMatches.filter(m => {
+            const baseFiltered = allMatches.filter(m => {
                 if (isCommonFilter && !m.has_common_rival) return false;
                 if (venueFilter === 'home' && m.venue !== 'home') return false;
                 if (venueFilter === 'away' && m.venue !== 'away') return false;
@@ -21764,9 +22620,25 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 return true;
             });
 
+            const gapInfo = typeof splitByConsecutiveDateGap === 'function'
+                ? splitByConsecutiveDateGap(baseFiltered, m => m?.date, HISTORY_DATE_GAP_MAX_DAYS)
+                : { beforeGap: baseFiltered, afterGapCount: 0, hasDateGap: false, gapDays: 0, gapCutIndex: -1 };
+            const filtered = (!showDateGap && gapInfo.hasDateGap) ? gapInfo.beforeGap : baseFiltered;
+
             const isLimited = currentLimit > 0 && filtered.length > currentLimit;
             const visibleMatches = isLimited ? filtered.slice(0, currentLimit) : filtered;
-            return { allMatches, filtered, visibleMatches, isLimited };
+            return {
+                allMatches,
+                baseFiltered,
+                filtered,
+                visibleMatches,
+                isLimited,
+                hasDateGap: gapInfo.hasDateGap,
+                afterGapCount: gapInfo.afterGapCount,
+                gapDays: gapInfo.gapDays,
+                gapCutIndex: gapInfo.gapCutIndex,
+                showDateGap,
+            };
         }
 
         function renderTeamHistoryCommonRivalsSection(leftData, rightData, leftIsOpp = false, rightIsOpp = true) {
@@ -21915,21 +22787,22 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 return m?.venue === 'home' ? line : -line;
             };
 
+            const getAhOutcomeRank = (m) => {
+                const code = String(m?.ah_eval?.code || '').trim().toUpperCase();
+                if (code === 'COVER') return 4;
+                if (code === 'HALF_WIN') return 3;
+                if (code === 'PUSH') return 2;
+                if (code === 'HALF_LOSS') return 1;
+                if (code === 'NO_COVER') return 0;
+                return null;
+            };
+
             const getWdlRank = (m) => {
                 if (!m) return null;
                 if (m.wdl === 'W') return 2;
                 if (m.wdl === 'D') return 1;
                 if (m.wdl === 'L') return 0;
                 return null;
-            };
-
-            const getTeamGoalDiff = (m) => {
-                const parts = String(m?.score || '').trim().split(/[:\-]/);
-                if (parts.length !== 2) return null;
-                const h = parseInt(parts[0], 10);
-                const a = parseInt(parts[1], 10);
-                if (!Number.isFinite(h) || !Number.isFinite(a)) return null;
-                return m?.venue === 'home' ? (h - a) : (a - h);
             };
 
             const fmtShortDate = (dateStr) => {
@@ -21948,46 +22821,53 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             let mejoraCount = 0, igualaCount = 0, empeoraCount = 0;
 
             const evaluateCommonRivalCol3 = (mSubj, mRef, isFallbackRef) => {
-                const subjRank = getWdlRank(mSubj);
-                const refRank = getWdlRank(mRef);
-                if (subjRank === null || refRank === null) {
+                const subjWdl = getWdlRank(mSubj);
+                const refWdl = getWdlRank(mRef);
+                const subjAhRank = getAhOutcomeRank(mSubj);
+                const refAhRank = getAhOutcomeRank(mRef);
+                const hasWdlPair = subjWdl !== null && refWdl !== null;
+                const hasAhPair = subjAhRank !== null && refAhRank !== null;
+
+                if (!hasWdlPair && !hasAhPair) {
                     return `<span class="text-muted" style="font-size:.70rem;">Sin datos</span>`;
                 }
 
-                const subjGD = getTeamGoalDiff(mSubj);
-                const refGD = getTeamGoalDiff(mRef);
                 let perf = 'IGUALA';
                 let verdictClass = 'is-eq';
-                let gdSuffix = '';
+                let basisLabel = 'Mismo resultado (W/D/L)';
 
-                if (subjRank > refRank) {
-                    perf = 'MEJORA';
-                    verdictClass = 'is-up';
-                    mejoraCount += 1;
-                } else if (subjRank < refRank) {
-                    perf = 'EMPEORA';
-                    verdictClass = 'is-down';
-                    empeoraCount += 1;
-                } else if (subjGD !== null && refGD !== null && subjGD !== refGD) {
-                    const gdDiff = subjGD - refGD;
-                    if (gdDiff > 0) {
+                if (hasWdlPair && subjWdl !== refWdl) {
+                    if (subjWdl > refWdl) {
                         perf = 'MEJORA';
                         verdictClass = 'is-up';
-                        gdSuffix = ` (+${gdDiff}g)`;
-                        mejoraCount += 1;
                     } else {
                         perf = 'EMPEORA';
                         verdictClass = 'is-down';
-                        gdSuffix = ` (${gdDiff}g)`;
-                        empeoraCount += 1;
                     }
-                } else {
-                    igualaCount += 1;
+                    basisLabel = 'Resultado real (W/D/L)';
+                } else if (hasAhPair) {
+                    if (subjAhRank > refAhRank) {
+                        perf = 'MEJORA';
+                        verdictClass = 'is-up';
+                        basisLabel = hasWdlPair ? 'Mismo W/D/L · mejora lectura de hándicap' : 'Lectura de hándicap';
+                    } else if (subjAhRank < refAhRank) {
+                        perf = 'EMPEORA';
+                        verdictClass = 'is-down';
+                        basisLabel = hasWdlPair ? 'Mismo W/D/L · empeora lectura de hándicap' : 'Lectura de hándicap';
+                    } else {
+                        perf = 'IGUALA';
+                        verdictClass = 'is-eq';
+                        basisLabel = hasWdlPair ? 'Mismo W/D/L y misma lectura de hándicap' : 'Misma lectura de hándicap';
+                    }
                 }
 
+                if (perf === 'MEJORA') mejoraCount += 1;
+                else if (perf === 'EMPEORA') empeoraCount += 1;
+                else igualaCount += 1;
+
                 const verdictLabel = perf === 'MEJORA'
-                    ? `▲ Mejora${gdSuffix}`
-                    : (perf === 'EMPEORA' ? `▼ Empeora${gdSuffix}` : '● Iguala');
+                    ? '▲ Mejora'
+                    : (perf === 'EMPEORA' ? '▼ Empeora' : '● Iguala');
 
                 const exigSubj = getTeamExigencia(mSubj);
                 const exigRef = getTeamExigencia(mRef);
@@ -22026,7 +22906,25 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                     ? `<span class="cr-mini-flag is-fallback" title="Comparado frente al partido más reciente del otro equipo contra este rival">vs últ.</span>`
                     : '';
                 const rawAhPair = `${subjV ? subjV + ' ' : ''}${mSubj.ah || '-'} vs ${refV ? refV + ' ' : ''}${mRef.ah || '-'}`;
-                const fullTitle = `${subjectName} (${subjV || '-'} ${mSubj.score || '-'}, AH ${mSubj.ah || '-'}) ${perf}${gdSuffix} frente a ${refName} (${refV || '-'} ${mRef.score || '-'}, AH ${mRef.ah || '-'}) · ${ahExplain} [${rawAhPair}]`;
+                const subjAhLabel = mSubj.ah_eval?.label && mSubj.ah_eval.label !== '-' ? ` (${mSubj.ah_eval.label})` : '';
+                const refAhLabel = mRef.ah_eval?.label && mRef.ah_eval.label !== '-' ? ` (${mRef.ah_eval.label})` : '';
+                const fullTitle = `${subjectName} (${subjV || '-'} ${mSubj.score || '-'}, AH ${mSubj.ah || '-'}${subjAhLabel}) ${perf} frente a ${refName} (${refV || '-'} ${mRef.score || '-'}, AH ${mRef.ah || '-'}${refAhLabel}) · ${basisLabel} · ${ahExplain} [${rawAhPair}]`;
+
+                const resolveMatchOu = (mObj) => {
+                    if (!mObj) return '';
+                    const mid = String(mObj.match_id || '').replace(/\D/g, '');
+                    const raw = mObj.ou || mObj.ou_line || mObj.ouLine || mObj.goals_line || mObj.over_under || '';
+                    if (window.OuContextAnalyzer) {
+                        return window.OuContextAnalyzer.pickValidOu(raw, mid && window._teamHistoryOuCache ? window._teamHistoryOuCache[mid] : '');
+                    }
+                    return String(raw || '').trim();
+                };
+
+                const subjEnriched = mSubj ? { ...mSubj, ou: resolveMatchOu(mSubj) } : null;
+                const refEnriched = mRef ? { ...mRef, ou: resolveMatchOu(mRef) } : null;
+                const col3OuHtml = (window.OuContextAnalyzer && typeof window.OuContextAnalyzer.renderCommonRivalCol3OuHtml === 'function')
+                    ? window.OuContextAnalyzer.renderCommonRivalCol3OuHtml(subjEnriched, refEnriched, subjectName, refName)
+                    : '';
 
                 return `
                     <div class="cr-col3-box" title="${escapeTeamHistoryHtml(fullTitle)}">
@@ -22036,6 +22934,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                             ${fallbackTag}
                         </div>
                         <div class="cr-ah-delta ${ahDeltaClass}">${escapeTeamHistoryHtml(ahBadgeText)}</div>
+                        ${col3OuHtml}
                     </div>
                 `;
             };
@@ -22086,9 +22985,20 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                     ? `<span class="cr-ah-chip ${chipClass}" title="${escapeTeamHistoryHtml(ahLabel)}"><span class="cr-ah-prefix">AH</span>${escapeTeamHistoryHtml(rawAh)}${icon ? ` <span>${icon}</span>` : ''}</span>`
                     : `<span class="text-muted" style="font-size:.72rem;">—</span>`;
 
+                const cleanCellMid = String(m.match_id || '').replace(/\D/g, '');
+                const rawCellOu = m.ou || m.ou_line || m.ouLine || m.goals_line || m.over_under || '';
+                const ouHelper = window.OuContextAnalyzer;
+                const effCellOu = ouHelper
+                    ? ouHelper.pickValidOu(rawCellOu, cleanCellMid && window._teamHistoryOuCache ? window._teamHistoryOuCache[cleanCellMid] : '')
+                    : String(rawCellOu || '').trim();
+                const isCellOuUnavail = !effCellOu && Boolean(cleanCellMid && window._teamHistoryOuUnavailable?.[cleanCellMid]);
+                const ouCellHtml = ouHelper
+                    ? ouHelper.renderCommonRivalOuChipHtml(effCellOu, m.score || '', cleanCellMid, !effCellOu && !isCellOuUnavail && Boolean(cleanCellMid), Boolean(effCellOu || isCellOuUnavail || !cleanCellMid))
+                    : '';
+
                 const homeTeamDisp = String(m.home_team || (isHome ? '' : (m.rival || '')) || '-').trim();
                 const awayTeamDisp = String(m.away_team || (!isHome ? '' : (m.rival || '')) || '-').trim();
-                const fullCellTitle = `${m.date || '-'} · ${homeTeamDisp} ${m.score || '-'} ${awayTeamDisp} · AH ${m.ah || '-'}${ahLabel && ahLabel !== '-' ? ' · ' + ahLabel : ''}`;
+                const fullCellTitle = `${m.date || '-'} · ${homeTeamDisp} ${m.score || '-'} ${awayTeamDisp} · AH ${m.ah || '-'}${ahLabel && ahLabel !== '-' ? ' · ' + ahLabel : ''}${effCellOu ? ' · O/U ' + effCellOu : ''}`;
 
                 return `
                     <td class="cr-td-team" title="${escapeTeamHistoryHtml(fullCellTitle)}">
@@ -22104,6 +23014,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                                     <span class="cr-date">${escapeTeamHistoryHtml(fmtShortDate(m.date))}</span>
                                 </div>
                                 <div class="cr-ah-wrap">
+                                    ${ouCellHtml}
                                     ${ahChipHtml}
                                 </div>
                             </div>
@@ -22193,6 +23104,22 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 ? `<span class="cr-actual-tag">ACTUAL</span>`
                 : '';
 
+            const crTargetOu = window.OuContextAnalyzer
+                ? window.OuContextAnalyzer.pickValidOu(
+                    pm?.main_match_odds?.goals_linea,
+                    pm?.main_match_odds?.goals_ou,
+                    pm?.goal_line,
+                    pm?.goals_linea,
+                    pm?.ou_line,
+                    pm?.ou,
+                    pm?.current?.goal_line,
+                    pm?.current?.ou_line,
+                    pm?.pre_match_context?.current?.goal_line,
+                    pm?.pre_match_context?.current?.ou_line,
+                    String(pMid || '').replace(/\D/g, '') ? window._teamHistoryOuCache?.[String(pMid || '').replace(/\D/g, '')] : ''
+                )
+                : '';
+
             return `
                 <div class="cr-panel">
                     <div class="cr-head">
@@ -22206,6 +23133,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                             ${mejoraCount ? `<span class="cr-sum-pill is-up">▲ ${mejoraCount} Mejora</span>` : ''}
                             ${igualaCount ? `<span class="cr-sum-pill is-eq">● ${igualaCount} Iguala</span>` : ''}
                             ${empeoraCount ? `<span class="cr-sum-pill is-down">▼ ${empeoraCount} Empeora</span>` : ''}
+                            <span class="cr-ou-summary-slot" data-cr-ou-summary-slot="1" data-target-ou="${escapeTeamHistoryHtml(crTargetOu)}" data-subj-name="${escapeTeamHistoryHtml(subjectName)}" data-ref-name="${escapeTeamHistoryHtml(refName)}"></span>
                         </div>
                     </div>
                     <div class="cr-table-wrap">
@@ -22265,25 +23193,92 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             const displayOu = String(ouVal).trim().replace(',', '.');
             const scoreMatch = String(scoreVal || '').trim().match(/^(\d+)\s*[-:]\s*(\d+)$/);
             let cls = '';
+            let mark = '';
             let tip = `Línea O/U ${displayOu}`;
             if (scoreMatch) {
                 const totalGoals = parseInt(scoreMatch[1], 10) + parseInt(scoreMatch[2], 10);
                 const diff = totalGoals - ouNum;
                 if (diff > 1e-9) {
                     cls = 'is-over';
+                    mark = ' ↑';
                     tip = `Over ${displayOu} (Total: ${totalGoals} goles)`;
                 } else if (diff < -1e-9) {
                     cls = 'is-under';
+                    mark = ' ↓';
                     tip = `Under ${displayOu} (Total: ${totalGoals} goles)`;
                 } else {
                     cls = 'is-push';
+                    mark = ' =';
                     tip = `Push ${displayOu} (Total: ${totalGoals} goles)`;
                 }
             }
-            return `<span class="th-ou-pill ${cls}" title="${escapeTeamHistoryHtml(tip)}">${escapeTeamHistoryHtml(displayOu)}</span>`;
+            return `<span class="th-ou-pill ${cls}" title="${escapeTeamHistoryHtml(tip)}">${escapeTeamHistoryHtml(displayOu)}${mark}</span>`;
         }
         window.parseTeamHistoryOuNum = parseTeamHistoryOuNum;
         window.renderTeamHistoryOuCellHtml = renderTeamHistoryOuCellHtml;
+
+        function getOuClusterInfo(rawOu) {
+            const num = parseTeamHistoryOuNum(rawOu);
+            if (num === null || num <= 0) return null;
+            const v = Math.round(num * 100) / 100;
+            const base = Math.floor(v + 1e-6);
+            const dec = Math.round((v - base) * 100) / 100;
+            if (dec >= 0.24 && dec <= 0.76) {
+                const b = base + 0.5;
+                return {
+                    num: v,
+                    bucket: b,
+                    shortLabel: `~${b}`,
+                    rangeLabel: `${base + 0.25}/${b}/${base + 0.75}`,
+                    goalsToWin: base + 1,
+                    isHalfCluster: true,
+                };
+            }
+            if (dec < 0.24) {
+                return {
+                    num: v,
+                    bucket: base,
+                    shortLabel: String(base),
+                    rangeLabel: String(base),
+                    goalsToWin: base + 1,
+                    isHalfCluster: false,
+                };
+            }
+            const nextBase = base + 1;
+            return {
+                num: v,
+                bucket: nextBase,
+                shortLabel: String(nextBase),
+                rangeLabel: String(nextBase),
+                goalsToWin: nextBase + 1,
+                isHalfCluster: false,
+            };
+        }
+
+        function parseOuScoreTotals(scoreStr) {
+            const mt = String(scoreStr || '').trim().match(/^(\d+)\s*[-:]\s*(\d+)$/);
+            if (!mt) return null;
+            return parseInt(mt[1], 10) + parseInt(mt[2], 10);
+        }
+
+        function buildTeamOuMiniSummaryHtml(rows, targetOuRaw = '', opts = {}) {
+            if (window.OuContextAnalyzer && typeof window.OuContextAnalyzer.buildTeamOuSummaryHtml === 'function') {
+                return window.OuContextAnalyzer.buildTeamOuSummaryHtml(rows, targetOuRaw, opts);
+            }
+            return '';
+        }
+
+        function refreshOuMiniSummariesInDom(rootEl = document) {
+            if (window.OuContextAnalyzer && typeof window.OuContextAnalyzer.refreshAllOuViewsInDom === 'function') {
+                window.OuContextAnalyzer.refreshAllOuViewsInDom(rootEl, _teamHistoryOuCache, _teamHistoryOuUnavailable, {
+                    inFlight: _teamHistoryOuInFlight,
+                });
+            }
+        }
+        window.getOuClusterInfo = getOuClusterInfo;
+        window.parseOuScoreTotals = parseOuScoreTotals;
+        window.buildTeamOuMiniSummaryHtml = buildTeamOuMiniSummaryHtml;
+        window.refreshOuMiniSummariesInDom = refreshOuMiniSummariesInDom;
 
         function syncAllOuDomCells() {
             const selector = 'td.th-col-ou[data-ou-loaded="0"][data-ou-mid], td.ctx-ou[data-ou-loaded="0"][data-ou-mid], span.mm-ou-slot[data-ou-loaded="0"][data-ou-mid]';
@@ -22293,12 +23288,14 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 const isMobileSlot = el.classList.contains('mm-ou-slot');
                 if (!mid) {
                     el.setAttribute('data-ou-loaded', '1');
+                    el.setAttribute('data-ou-val', '');
                     el.innerHTML = isMobileSlot ? '' : renderTeamHistoryOuCellHtml('', scoreVal, false);
                     return;
                 }
                 if (_teamHistoryOuCache[mid]) {
                     const ouVal = _teamHistoryOuCache[mid];
                     el.setAttribute('data-ou-loaded', '1');
+                    el.setAttribute('data-ou-val', ouVal);
                     el.innerHTML = renderTeamHistoryOuCellHtml(ouVal, scoreVal, false);
                     const rowContainer = el.closest('.pre-context-row') || el.closest('tr');
                     if (rowContainer) {
@@ -22307,9 +23304,11 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                     }
                 } else if (_teamHistoryOuUnavailable[mid]) {
                     el.setAttribute('data-ou-loaded', '1');
+                    el.setAttribute('data-ou-val', '');
                     el.innerHTML = isMobileSlot ? '' : renderTeamHistoryOuCellHtml('', scoreVal, false);
                 }
             });
+            refreshOuMiniSummariesInDom(document);
         }
         window.syncAllOuDomCells = syncAllOuDomCells;
 
@@ -22366,9 +23365,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
         async function hydrateVisibleTeamHistoryOu(rootEl, attempt = 0) {
             if (!rootEl) return;
             syncAllOuDomCells();
-            const cells = Array.from(rootEl.querySelectorAll('td.th-col-ou[data-ou-loaded="0"][data-ou-mid]'));
-            if (!cells.length) return;
-
+            const cells = Array.from(rootEl.querySelectorAll('td.th-col-ou[data-ou-loaded="0"][data-ou-mid], .cr-ou-slot[data-ou-loaded="0"][data-ou-mid]'));
             const missingMids = [];
             const seen = new Set();
             cells.forEach(cell => {
@@ -22376,6 +23373,15 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 if (mid && !_teamHistoryOuCache[mid] && !_teamHistoryOuUnavailable[mid] && !_teamHistoryOuInFlight.has(mid) && !seen.has(mid)) {
                     seen.add(mid);
                     missingMids.push(mid);
+                }
+            });
+
+            rootEl.querySelectorAll('[data-th-ou-compare-slot="1"][data-parent-match-id]').forEach(slot => {
+                const pMid = String(slot.getAttribute('data-parent-match-id') || '').replace(/\D/g, '');
+                const curOu = window.OuContextAnalyzer ? window.OuContextAnalyzer.pickValidOu(slot.getAttribute('data-target-ou')) : '';
+                if (!curOu && pMid && !_teamHistoryOuCache[pMid] && !_teamHistoryOuUnavailable[pMid] && !_teamHistoryOuInFlight.has(pMid) && !seen.has(pMid)) {
+                    seen.add(pMid);
+                    missingMids.push(pMid);
                 }
             });
 
@@ -22391,10 +23397,26 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             syncAllOuDomCells();
 
             const candidates = Array.from(panel.querySelectorAll('td.ctx-ou[data-ou-loaded="0"][data-ou-mid], span.mm-ou-slot[data-ou-loaded="0"][data-ou-mid]'));
-            if (!candidates.length) return;
-
             const missingMids = [];
             const seen = new Set();
+
+            const pMidAttr = String(panel.getAttribute('data-parent-match-id') || panel.getAttribute('data-match-id') || '').replace(/\D/g, '');
+            const panelTargetOu = window.OuContextAnalyzer
+                ? window.OuContextAnalyzer.pickValidOu(panel.getAttribute('data-current-ou'))
+                : String(panel.getAttribute('data-current-ou') || '').trim();
+            if (!panelTargetOu && pMidAttr && !_teamHistoryOuCache[pMidAttr] && !_teamHistoryOuUnavailable[pMidAttr] && !_teamHistoryOuInFlight.has(pMidAttr) && !seen.has(pMidAttr)) {
+                seen.add(pMidAttr);
+                missingMids.push(pMidAttr);
+            }
+            if (pMidAttr && window.OuContextAnalyzer && typeof window.OuContextAnalyzer.getMissingH2hOuMatchIds === 'function') {
+                window.OuContextAnalyzer.getMissingH2hOuMatchIds(pMidAttr, _teamHistoryOuCache, _teamHistoryOuUnavailable).forEach(hMid => {
+                    if (hMid && !_teamHistoryOuInFlight.has(hMid) && !seen.has(hMid)) {
+                        seen.add(hMid);
+                        missingMids.push(hMid);
+                    }
+                });
+            }
+
             candidates.forEach(cell => {
                 if (cell.closest('.pre-context-moments.hide-previous .pre-context-moment:nth-child(2)')) return;
                 const row = cell.closest('.pre-context-row');
@@ -22421,7 +23443,827 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
         }
         window.hydrateVisiblePreContextOu = hydrateVisiblePreContextOu;
 
-        function renderTeamHistorySinglePanel(data, isOpponent = false, panelSide = '') {
+        const _thTargetH2hCache = window._teamHistoryTargetH2hCache || (window._teamHistoryTargetH2hCache = {});
+        const _thTargetH2hInFlight = window._teamHistoryTargetH2hInFlight || (window._teamHistoryTargetH2hInFlight = new Set());
+
+        function thParseAhNum(raw) {
+            if (raw === undefined || raw === null) return null;
+            const s = String(raw).trim().replace(/,/g, '.');
+            if (!s || s === '-' || s === 'N/A' || s === '?' || s === 'null') return null;
+            if (s.includes('/')) {
+                const parts = s.split('/').map(p => parseFloat(p.trim())).filter(n => Number.isFinite(n));
+                if (!parts.length) return null;
+                if (parts.length === 2 && s.startsWith('-') && parts[1] > 0) {
+                    parts[1] = -Math.abs(parts[1]);
+                }
+                const avg = parts.reduce((a, b) => a + b, 0) / parts.length;
+                return Number.isFinite(avg) ? avg : null;
+            }
+            const num = parseFloat(s);
+            return Number.isFinite(num) ? num : null;
+        }
+
+        function thFormatDeltaSigned(val) {
+            const rounded = Math.round(val * 100) / 100;
+            if (Math.abs(rounded) < 0.01) return '0';
+            return rounded > 0 ? `+${rounded}` : String(rounded);
+        }
+
+        function thHasValidScore(scoreStr) {
+            return /^(\d+)\s*[-:]\s*(\d+)$/.test(String(scoreStr || '').trim());
+        }
+
+        function thParseScorePair(scoreStr) {
+            const m = String(scoreStr || '').trim().match(/^(\d+)\s*[-:]\s*(\d+)$/);
+            if (!m) return null;
+            return { home: parseInt(m[1], 10), away: parseInt(m[2], 10) };
+        }
+
+        function thIsSameTeam(a, b) {
+            const sa = String(a || '').trim();
+            const sb = String(b || '').trim();
+            if (!sa || !sb) return false;
+            if (typeof sameTeamName === 'function') return sameTeamName(sa, sb);
+            return sa.toLowerCase() === sb.toLowerCase();
+        }
+
+        function thPickValidVal(...vals) {
+            for (const v of vals) {
+                if (v === undefined || v === null) continue;
+                const s = String(v).trim();
+                if (!s || s === '-' || s === 'N/A' || s === '?' || s === 'null' || s === 'undefined') continue;
+                return s;
+            }
+            return '';
+        }
+
+        function thGetTeamExigencia(ahRaw, teamIsHome) {
+            const line = thParseAhNum(ahRaw);
+            if (line === null) return null;
+            return teamIsHome ? line : -line;
+        }
+
+        function thEvalMatchCover(scoreStr, ahRaw, teamIsHome) {
+            const sc = thParseScorePair(scoreStr);
+            if (!sc) return null;
+            const wdl = sc.home === sc.away ? 'D' : ((teamIsHome ? sc.home > sc.away : sc.away > sc.home) ? 'W' : 'L');
+            const wdlRank = wdl === 'W' ? 2 : (wdl === 'D' ? 1 : 0);
+            const ahNum = thParseAhNum(ahRaw);
+            if (ahNum === null) {
+                return {
+                    hasAh: false,
+                    code: wdl,
+                    label: wdl === 'W' ? 'Gana' : (wdl === 'D' ? 'Empate' : 'Pierde'),
+                    rank: wdlRank,
+                    wdl,
+                    wdlRank,
+                };
+            }
+            // Convención NowGoal: +AH = local favorito, -AH = visitante favorito
+            const margin = teamIsHome ? ((sc.home - sc.away) - ahNum) : ((sc.away - sc.home) + ahNum);
+            if (margin > 0.01) {
+                const isHalf = margin <= 0.30;
+                return {
+                    hasAh: true,
+                    code: isHalf ? 'HALF_WIN' : 'COVER',
+                    label: isHalf ? '½ Cubre' : 'Cubre',
+                    rank: isHalf ? 3 : 4,
+                    wdl,
+                    wdlRank,
+                };
+            }
+            if (margin < -0.01) {
+                const isHalf = margin >= -0.30;
+                return {
+                    hasAh: true,
+                    code: isHalf ? 'HALF_LOSS' : 'NO_COVER',
+                    label: isHalf ? '½ Pierde' : 'No cubre',
+                    rank: isHalf ? 1 : 0,
+                    wdl,
+                    wdlRank,
+                };
+            }
+            return { hasAh: true, code: 'PUSH', label: 'Nulo', rank: 2, wdl, wdlRank };
+        }
+
+        function thBuildTargetH2hKey(ref) {
+            if (!ref) return '';
+            const mid = String(ref.match_id || '').replace(/\D/g, '');
+            const h = String(ref.home || '').trim().toLowerCase();
+            const a = String(ref.away || '').trim().toLowerCase();
+            const ah = String(ref.ah ?? '').trim();
+            const ou = String(ref.ou ?? '').trim();
+            return `${mid}|${h}|${a}|${ah}|${ou}`;
+        }
+
+        function resolveTargetComparisonContext(leftData, rightData, pMid) {
+            if (!window._teamHistoryComparisonMode || !leftData || !rightData || leftData.error || rightData.error) return null;
+            const cleanPMid = String(pMid || window._activeInlineParentMatchId || window._currentTeamHistoryParentMatchId || '').replace(/\D/g, '');
+            if (!cleanPMid) return null;
+
+            const pm = resolveTeamHistoryParentMatch(cleanPMid);
+            const pcExtra = (window._preMatchContextMap && window._preMatchContextMap[cleanPMid]) || null;
+            const precacheRow = (typeof precacheoData !== 'undefined' && precacheoData) ? precacheoData[cleanPMid] : null;
+            const expItem = (typeof findExplorerRowItem === 'function') ? findExplorerRowItem(cleanPMid) : null;
+            const cand = expItem?.candidate || pm?.candidate || null;
+
+            const parentHome = thPickValidVal(pm?.home_name, pm?.home, cand?.home, pcExtra?.home_name, pcExtra?.current?.home_name, precacheRow?.home_team, precacheRow?.home_name);
+            const parentAway = thPickValidVal(pm?.away_name, pm?.away, cand?.away, pcExtra?.away_name, pcExtra?.current?.away_name, precacheRow?.away_team, precacheRow?.away_name);
+            if (!parentHome || !parentAway) return null;
+
+            const leftName = String(leftData.team_name || '').trim();
+            const rightName = String(rightData.team_name || '').trim();
+
+            const isLeftHome = thIsSameTeam(leftName, parentHome);
+            const isLeftAway = thIsSameTeam(leftName, parentAway);
+            const isRightHome = thIsSameTeam(rightName, parentHome);
+            const isRightAway = thIsSameTeam(rightName, parentAway);
+            const isLeftActual = isLeftHome || isLeftAway;
+            const isRightActual = isRightHome || isRightAway;
+
+            // Solo en comparativas simétricas: 1 equipo ACTUAL vs 1 equipo RIVAL
+            if (isLeftActual === isRightActual) return null;
+
+            const actualSide = isRightActual ? 'right' : 'left';
+            const rivalSide = actualSide === 'right' ? 'left' : 'right';
+            const actualIsHome = actualSide === 'right' ? isRightHome : isLeftHome;
+            const actualTeam = actualSide === 'right' ? rightName : leftName;
+            const rivalTeam = rivalSide === 'right' ? rightName : leftName;
+            const rivalData = rivalSide === 'right' ? rightData : leftData;
+            const targetOpponent = actualIsHome ? parentAway : parentHome;
+
+            const actualScoreRaw = thPickValidVal(cand?.score, pm?.score, pm?.final_score, pcExtra?.score, pcExtra?.final_score, precacheRow?.score, precacheRow?.final_score);
+            const actualRef = {
+                match_id: cleanPMid,
+                home: parentHome,
+                away: parentAway,
+                ah: thPickValidVal(pm?.handicap, cand?.ah_real, cand?.ah, pcExtra?.handicap, pcExtra?.current?.ah_line, pcExtra?.main_match_odds?.ah_linea, precacheRow?.handicap, precacheRow?.main_match_odds?.ah_linea, pm?.main_match_odds?.ah_linea, pm?.ah, pm?.ah_line),
+                ou: thPickValidVal(pm?.ou, pm?.ou_line, pm?.goal_line, pm?.goals_ou, cand?.ou_line, cand?.goal_line, cand?.ou, pcExtra?.ou, pcExtra?.ou_line, pcExtra?.goal_line, pcExtra?.goals_ou, pcExtra?.current?.goal_line, pcExtra?.current?.ou_line, pcExtra?.main_match_odds?.goals_linea, pcExtra?.main_match_odds?.goals_ou, precacheRow?.ou, precacheRow?.ou_line, precacheRow?.goal_line, precacheRow?.goals_ou, precacheRow?.main_match_odds?.goals_linea, precacheRow?.main_match_odds?.goals_ou, pm?.main_match_odds?.goals_linea, pm?.main_match_odds?.goals_ou, pm?.pre_match_context?.current?.goal_line, pm?.pre_match_context?.current?.ou_line, _teamHistoryOuCache?.[cleanPMid]),
+                score: thHasValidScore(actualScoreRaw) ? actualScoreRaw.replace('-', ':') : '',
+                date: thPickValidVal(cand?.date, pm?.match_date, pm?.date, pcExtra?.match_date, pcExtra?.date, precacheRow?.match_date, precacheRow?.date, pm?.time),
+                team_is_home: actualIsHome,
+            };
+
+            let rivalRef = null;
+            const clickedRef = window._currentTeamHistoryRefMatch;
+            if (clickedRef && String(clickedRef.parent_match_id || '') === cleanPMid) {
+                const matchesPair = (thIsSameTeam(clickedRef.home, rivalTeam) && thIsSameTeam(clickedRef.away, targetOpponent))
+                    || (thIsSameTeam(clickedRef.away, rivalTeam) && thIsSameTeam(clickedRef.home, targetOpponent));
+                if (matchesPair) {
+                    const rMid = String(clickedRef.match_id || '').replace(/\D/g, '');
+                    rivalRef = {
+                        match_id: rMid,
+                        home: clickedRef.home,
+                        away: clickedRef.away,
+                        ah: thPickValidVal(clickedRef.ah),
+                        ou: thPickValidVal(clickedRef.ou, rMid ? _teamHistoryOuCache?.[rMid] : ''),
+                        score: thHasValidScore(clickedRef.score) ? clickedRef.score.replace('-', ':') : '',
+                        date: thPickValidVal(clickedRef.date),
+                        team_is_home: thIsSameTeam(clickedRef.home, rivalTeam),
+                    };
+                }
+            }
+
+            if (!rivalRef) {
+                const pools = [
+                    pcExtra?.pre_match_context?.current?.home_matches,
+                    pcExtra?.pre_match_context?.current?.away_matches,
+                    pcExtra?.current?.home_matches,
+                    pcExtra?.current?.away_matches,
+                    pcExtra?.recent_home_matches_all,
+                    pcExtra?.recent_away_matches_all,
+                    pcExtra?.recent_home_matches,
+                    pcExtra?.recent_away_matches,
+                    pm?.pre_match_context?.current?.home_matches,
+                    pm?.pre_match_context?.current?.away_matches,
+                    pm?.recent_home_matches_all,
+                    pm?.recent_away_matches_all,
+                    pm?.recent_home_matches,
+                    pm?.recent_away_matches,
+                    precacheRow?.recent_home_matches_all,
+                    precacheRow?.recent_away_matches_all,
+                    precacheRow?.recent_home_matches,
+                    precacheRow?.recent_away_matches,
+                ];
+                const clickedMid = String(window._currentTeamHistoryMatchId || '').replace(/\D/g, '');
+                const matchingRows = [];
+                pools.forEach(list => {
+                    if (!Array.isArray(list)) return;
+                    list.forEach(item => {
+                        if (!item || typeof item !== 'object') return;
+                        const h = String(item.home || item.home_team || '').trim();
+                        const a = String(item.away || item.away_team || '').trim();
+                        if (!h || !a) return;
+                        const isPair = (thIsSameTeam(h, rivalTeam) && thIsSameTeam(a, targetOpponent))
+                            || (thIsSameTeam(a, rivalTeam) && thIsSameTeam(h, targetOpponent));
+                        if (!isPair) return;
+                        const rMid = String(item.matchIndex || item.match_id || item.id || '').replace(/\D/g, '');
+                        matchingRows.push({ item, h, a, rMid });
+                    });
+                });
+                const exactById = clickedMid ? matchingRows.find(r => r.rMid === clickedMid) : null;
+                const chosen = exactById || matchingRows[0] || null;
+                if (chosen) {
+                    const it = chosen.item;
+                    const rMid = chosen.rMid;
+                    const scRaw = thPickValidVal(it.score, it.score_raw, it.result);
+                    rivalRef = {
+                        match_id: rMid,
+                        home: chosen.h,
+                        away: chosen.a,
+                        ah: thPickValidVal(it.ahLine, it.ahLine_raw, it.ah_line, it.ah, it.handicap),
+                        ou: thPickValidVal(it.ouLine, it.ou_line, it.ou, it.goals_line, it.over_under, rMid ? _teamHistoryOuCache?.[rMid] : ''),
+                        score: thHasValidScore(scRaw) ? scRaw.replace('-', ':') : '',
+                        date: thPickValidVal(it.date, it.match_date, it.date_txt),
+                        team_is_home: thIsSameTeam(chosen.h, rivalTeam),
+                    };
+                }
+            }
+
+            if (!rivalRef && Array.isArray(rivalData?.matches)) {
+                const candidates = rivalData.matches
+                    .filter(m => m && thIsSameTeam(m.rival, targetOpponent))
+                    .slice()
+                    .sort((a, b) => {
+                        const msA = typeof parseMatchDateMs === 'function' ? (parseMatchDateMs(a.date) || 0) : 0;
+                        const msB = typeof parseMatchDateMs === 'function' ? (parseMatchDateMs(b.date) || 0) : 0;
+                        return msB - msA;
+                    });
+                if (candidates.length) {
+                    const m = candidates[0];
+                    const rMid = String(m.match_id || '').replace(/\D/g, '');
+                    const h = String(m.home_team || (m.venue === 'home' ? rivalTeam : targetOpponent)).trim();
+                    const a = String(m.away_team || (m.venue === 'away' ? rivalTeam : targetOpponent)).trim();
+                    const scRaw = thPickValidVal(m.score);
+                    rivalRef = {
+                        match_id: rMid,
+                        home: h,
+                        away: a,
+                        ah: thPickValidVal(m.ah),
+                        ou: thPickValidVal(m.ou, m.ou_line, m.ouLine, m.goals_line, m.over_under, rMid ? _teamHistoryOuCache?.[rMid] : ''),
+                        score: thHasValidScore(scRaw) ? scRaw.replace('-', ':') : '',
+                        date: thPickValidVal(m.date),
+                        team_is_home: m.venue ? m.venue === 'home' : thIsSameTeam(h, rivalTeam),
+                    };
+                }
+            }
+
+            return {
+                parentMatchId: cleanPMid,
+                actualSide,
+                rivalSide,
+                actualTeam,
+                rivalTeam,
+                targetOpponent,
+                actualRef,
+                rivalRef,
+            };
+        }
+
+        async function fetchSingleTargetComparisonH2h(ref, pMid, forceRefresh = false) {
+            if (!ref) return;
+            const key = thBuildTargetH2hKey(ref);
+            if (!key) return;
+            if (!forceRefresh && (_thTargetH2hCache[key] || _thTargetH2hInFlight.has(key))) return;
+            if (!ref.match_id && !(ref.home && ref.away)) return;
+
+            _thTargetH2hInFlight.add(key);
+            try {
+                const resp = await fetch('/api/precacheo_h2h_mov_historico', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        match_id: String(ref.match_id || ''),
+                        parent_match_id: String(pMid || ''),
+                        row_date: String(ref.date || ''),
+                        row_home: String(ref.home || ''),
+                        row_away: String(ref.away || ''),
+                        row_score: String(ref.score || ''),
+                        row_ah: String(ref.ah || ''),
+                        row_ou: String(ref.ou || ''),
+                        force_refresh: Boolean(forceRefresh),
+                    }),
+                });
+                const json = await resp.json();
+                _thTargetH2hCache[key] = (resp.ok && json && json.status !== 'error')
+                    ? json
+                    : { status: 'error', error: json?.error || 'Error al cargar H2H' };
+            } catch (err) {
+                _thTargetH2hCache[key] = { status: 'error', error: err.message || 'Error de red' };
+            } finally {
+                _thTargetH2hInFlight.delete(key);
+            }
+        }
+
+        function triggerTargetComparisonRerender(pMid) {
+            const curPMid = String(window._activeInlineParentMatchId || window._currentTeamHistoryParentMatchId || '').replace(/\D/g, '');
+            const cleanPMid = String(pMid || '').replace(/\D/g, '');
+            if (curPMid && cleanPMid && curPMid !== cleanPMid) return;
+            const modalEl = document.getElementById('teamHistoryModal');
+            const isModalOpen = Boolean(modalEl && modalEl.classList.contains('show'));
+            if (isModalOpen) {
+                renderTeamHistoryModalContent();
+            } else if (cleanPMid) {
+                renderTeamHistoryInlineContent(cleanPMid);
+            }
+        }
+
+        function ensureTargetComparisonH2hLoaded(compCtx, pMid) {
+            if (!compCtx) return;
+            const refs = [compCtx.rivalRef, compCtx.actualRef].filter(r => r && (r.match_id || (r.home && r.away)));
+            const pending = refs.filter(r => {
+                const k = thBuildTargetH2hKey(r);
+                return k && !_thTargetH2hCache[k] && !_thTargetH2hInFlight.has(k);
+            });
+            if (!pending.length) return;
+            Promise.all(pending.map(r => fetchSingleTargetComparisonH2h(r, pMid, false))).then(() => {
+                triggerTargetComparisonRerender(pMid);
+            });
+        }
+
+        async function refreshTargetComparisonH2h(panelSide, pMid, event) {
+            if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+            const data = window._currentTeamHistoryData;
+            const oppData = window._currentOpponentHistoryData;
+            if (!data || !oppData) return;
+            const compCtx = resolveTargetComparisonContext(data, oppData, pMid)
+                || resolveTargetComparisonContext(oppData, data, pMid);
+            if (!compCtx) return;
+            const ref = panelSide === compCtx.actualSide ? compCtx.actualRef : compCtx.rivalRef;
+            if (!ref) return;
+            const key = thBuildTargetH2hKey(ref);
+            if (key) delete _thTargetH2hCache[key];
+            const fetchPromise = fetchSingleTargetComparisonH2h(ref, pMid, true);
+            triggerTargetComparisonRerender(pMid);
+            await fetchPromise;
+            triggerTargetComparisonRerender(pMid);
+        }
+
+        function renderPanelTargetH2hStrip(panelSide, teamName, compCtx) {
+            if (!compCtx || (panelSide !== compCtx.actualSide && panelSide !== compCtx.rivalSide)) return '';
+
+            const isActual = panelSide === compCtx.actualSide;
+            const ref = isActual ? compCtx.actualRef : compCtx.rivalRef;
+            const targetOpp = compCtx.targetOpponent;
+            const boxRoleClass = isActual ? 'is-actual-card' : 'is-rival-card';
+
+            const fmtCompactDate = (dateStr) => {
+                const s = String(dateStr || '').trim();
+                const mt = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+                if (!mt) return s || '-';
+                return `${mt[3].padStart(2, '0')}/${mt[2].padStart(2, '0')}/${mt[1].slice(-2)}`;
+            };
+
+            const resolveHistIsHome = (ctxItem, fallbackIsHome) => {
+                if (ctxItem?.home_team && ctxItem?.away_team) {
+                    if (thIsSameTeam(ctxItem.home_team, teamName)) return true;
+                    if (thIsSameTeam(ctxItem.away_team, teamName)) return false;
+                }
+                if (ctxItem?.same_stadium === false) return !fallbackIsHome;
+                return fallbackIsHome;
+            };
+
+            const toNormMatch = (ctxItem, ownerName, fallbackIsHome, sourceTag = '') => {
+                if (!ctxItem) return null;
+                let isHome = fallbackIsHome;
+                if (ctxItem.home_team && ctxItem.away_team) {
+                    if (thIsSameTeam(ctxItem.home_team, ownerName)) isHome = true;
+                    else if (thIsSameTeam(ctxItem.away_team, ownerName)) isHome = false;
+                } else if (ctxItem.same_stadium === false) {
+                    isHome = !fallbackIsHome;
+                }
+                const cleanMid = String(ctxItem.match_id || '').replace(/\D/g, '');
+                const sc = thHasValidScore(ctxItem.score) ? String(ctxItem.score).trim().replace('-', ':') : '';
+                const ah = thPickValidVal(ctxItem.ah) || '-';
+                const ou = thPickValidVal(ctxItem.ou, cleanMid ? _teamHistoryOuCache?.[cleanMid] : '');
+                return {
+                    match_id: cleanMid,
+                    date: thPickValidVal(ctxItem.date) || 'Fecha N/D',
+                    home_team: String(ctxItem.home_team || (isHome ? ownerName : targetOpp)).trim(),
+                    away_team: String(ctxItem.away_team || (isHome ? targetOpp : ownerName)).trim(),
+                    score: sc,
+                    ah,
+                    ou,
+                    isHome,
+                    exigencia: thGetTeamExigencia(ah, isHome),
+                    evalRes: sc ? thEvalMatchCover(sc, ah, isHome) : null,
+                    sourceTag,
+                };
+            };
+
+            const renderCoverBadge = (evalRes) => {
+                if (!evalRes) return '';
+                let cls = 'is-push';
+                if (evalRes.code === 'COVER' || evalRes.code === 'HALF_WIN' || evalRes.code === 'W') cls = 'is-cover';
+                else if (evalRes.code === 'NO_COVER' || evalRes.code === 'HALF_LOSS' || evalRes.code === 'L') cls = 'is-nocover';
+                return `<span class="th-target-badge ${cls}">${escapeTeamHistoryHtml(evalRes.label)}</span>`;
+            };
+
+            const buildOwnMovBadge = (ownItem, refObj) => {
+                if (!ownItem || !refObj) return '';
+                const refExig = thGetTeamExigencia(refObj.ah, refObj.team_is_home);
+                if (ownItem.exigencia === null || refExig === null) return '';
+                const delta = Math.round((refExig - ownItem.exigencia) * 100) / 100;
+                if (Math.abs(delta) < 0.01) {
+                    return `<span class="th-target-badge is-mov-same" title="Misma exigencia de hándicap para ${escapeTeamHistoryHtml(teamName)} que en ese H2H (= Repite HA)">= Repite HA</span>`;
+                }
+                if (delta > 0.01) {
+                    const dTxt = thFormatDeltaSigned(delta);
+                    return `<span class="th-target-badge is-mov-up" title="Sube la exigencia de hándicap para ${escapeTeamHistoryHtml(teamName)} respecto a ese H2H (${dTxt})">↑ Sube HA (${escapeTeamHistoryHtml(dTxt)})</span>`;
+                }
+                const dTxt = thFormatDeltaSigned(delta);
+                return `<span class="th-target-badge is-mov-down" title="Baja la exigencia de hándicap para ${escapeTeamHistoryHtml(teamName)} respecto a ese H2H (${dTxt})">↓ Baja HA (${escapeTeamHistoryHtml(dTxt)})</span>`;
+            };
+
+            const buildVsRivalBadges = (actualItem, rivalItem, opts = {}) => {
+                if (!actualItem || !rivalItem) return '';
+                const badges = [];
+                let verdictTxt = '';
+
+                const aEv = actualItem.evalRes;
+                const rEv = rivalItem.evalRes;
+                if (aEv && rEv) {
+                    let cmpRes = 'IGUALA';
+                    let cmpReason = 'mismo resultado W/D/L';
+                    if (aEv.wdlRank !== rEv.wdlRank) {
+                        cmpRes = aEv.wdlRank > rEv.wdlRank ? 'MEJORA' : 'EMPEORA';
+                        cmpReason = `resultado W/D/L (${aEv.wdl} vs ${rEv.wdl})`;
+                    } else if (aEv.hasAh && rEv.hasAh) {
+                        if (aEv.rank > rEv.rank) {
+                            cmpRes = 'MEJORA';
+                            cmpReason = `mismo W/D/L, mejora lectura AH (${aEv.label} vs ${rEv.label})`;
+                        } else if (aEv.rank < rEv.rank) {
+                            cmpRes = 'EMPEORA';
+                            cmpReason = `mismo W/D/L, empeora lectura AH (${aEv.label} vs ${rEv.label})`;
+                        } else {
+                            cmpReason = `mismo W/D/L y lectura AH (${aEv.label} vs ${rEv.label})`;
+                        }
+                    }
+
+                    verdictTxt = cmpRes;
+                    if (cmpRes === 'MEJORA') {
+                        badges.push(`<span class="th-target-badge is-up" title="${escapeTeamHistoryHtml(compCtx.actualTeam)} mejora respecto a ${escapeTeamHistoryHtml(compCtx.rivalTeam)} (${escapeTeamHistoryHtml(cmpReason)})">▲ Mejora</span>`);
+                    } else if (cmpRes === 'EMPEORA') {
+                        badges.push(`<span class="th-target-badge is-down" title="${escapeTeamHistoryHtml(compCtx.actualTeam)} empeora respecto a ${escapeTeamHistoryHtml(compCtx.rivalTeam)} (${escapeTeamHistoryHtml(cmpReason)})">▼ Empeora</span>`);
+                    } else {
+                        badges.push(`<span class="th-target-badge is-eq" title="${escapeTeamHistoryHtml(compCtx.actualTeam)} iguala frente a ${escapeTeamHistoryHtml(compCtx.rivalTeam)} (${escapeTeamHistoryHtml(cmpReason)})">● Iguala</span>`);
+                    }
+                }
+
+                if (actualItem.exigencia !== null && rivalItem.exigencia !== null) {
+                    const diff = Math.round((actualItem.exigencia - rivalItem.exigencia) * 100) / 100;
+                    const baseDesc = `${compCtx.actualTeam} (${actualItem.score || '?:?'} · AH ${actualItem.ah}) vs ${compCtx.rivalTeam} (${rivalItem.score || '?:?'} · AH ${rivalItem.ah})${verdictTxt ? ' · ' + verdictTxt : ''}`;
+                    if (Math.abs(diff) < 0.01) {
+                        badges.push(`<span class="th-target-badge is-ah-same" title="${escapeTeamHistoryHtml(baseDesc)} · Misma exigencia de hándicap">= Mismo AH</span>`);
+                    } else if (diff > 0.01) {
+                        const dTxt = thFormatDeltaSigned(diff);
+                        badges.push(`<span class="th-target-badge is-ah-up" title="${escapeTeamHistoryHtml(baseDesc)} · ${escapeTeamHistoryHtml(compCtx.actualTeam)} tuvo AH más exigente (${dTxt})">↑ AH ${escapeTeamHistoryHtml(dTxt)}</span>`);
+                    } else {
+                        const dTxt = thFormatDeltaSigned(diff);
+                        badges.push(`<span class="th-target-badge is-ah-down" title="${escapeTeamHistoryHtml(baseDesc)} · ${escapeTeamHistoryHtml(compCtx.actualTeam)} tuvo AH menos exigente (${dTxt})">↓ AH ${escapeTeamHistoryHtml(dTxt)}</span>`);
+                    }
+                }
+
+                if (opts.viaRefFallback) {
+                    badges.push(`<span class="th-target-badge is-tag" title="Comparado con el partido de referencia de ${escapeTeamHistoryHtml(compCtx.rivalTeam)} (sin H2H previo en ese estadio)">vs ref.</span>`);
+                }
+                if (opts.venueMismatch) {
+                    badges.push(`<span class="th-target-badge is-tag" title="Localía distinta respecto al contexto comparado de ${escapeTeamHistoryHtml(compCtx.rivalTeam)}">H≠V</span>`);
+                }
+                if (window.OuContextAnalyzer && typeof window.OuContextAnalyzer.buildVsRivalOuBadgesHtml === 'function') {
+                    const ouBadgeHtml = window.OuContextAnalyzer.buildVsRivalOuBadgesHtml(actualItem, rivalItem, compCtx.actualTeam, compCtx.rivalTeam);
+                    if (ouBadgeHtml) badges.push(ouBadgeHtml);
+                }
+                return badges.join('');
+            };
+
+            const buildOwnOuMovInfo = (ownItem, refItem) => {
+                const totalGoals = parseOuScoreTotals(ownItem?.score);
+                const ownOuNum = parseTeamHistoryOuNum(ownItem?.ou);
+                const refOuNum = parseTeamHistoryOuNum(refItem?.ou);
+                let resBadge = '';
+                if (totalGoals !== null && ownOuNum !== null) {
+                    const diffRes = totalGoals - ownOuNum;
+                    if (diffRes > 0.01) {
+                        resBadge = `<span class="th-target-badge is-ou-over" title="Over ${escapeTeamHistoryHtml(ownItem.ou)} (${totalGoals} goles)">Over</span>`;
+                    } else if (diffRes < -0.01) {
+                        resBadge = `<span class="th-target-badge is-ou-under" title="Under ${escapeTeamHistoryHtml(ownItem.ou)} (${totalGoals} goles)">Under</span>`;
+                    } else {
+                        resBadge = `<span class="th-target-badge is-ou-push" title="Push ${escapeTeamHistoryHtml(ownItem.ou)} (${totalGoals} goles)">Push</span>`;
+                    }
+                }
+                let deltaBadge = '';
+                if (ownOuNum !== null && refOuNum !== null) {
+                    const delta = Math.round((refOuNum - ownOuNum) * 100) / 100;
+                    if (Math.abs(delta) < 0.01) {
+                        deltaBadge = `<span class="th-target-badge is-ou-same" title="Misma línea O/U que en la referencia">= Mismo O/U</span>`;
+                    } else if (delta > 0.01) {
+                        const dTxt = thFormatDeltaSigned(delta);
+                        deltaBadge = `<span class="th-target-badge is-ou-up" title="Sube la línea O/U respecto a ese H2H (${dTxt})">↑ O/U ${escapeTeamHistoryHtml(dTxt)}</span>`;
+                    } else {
+                        const dTxt = thFormatDeltaSigned(delta);
+                        deltaBadge = `<span class="th-target-badge is-ou-down" title="Baja la línea O/U respecto a ese H2H (${dTxt})">↓ O/U ${escapeTeamHistoryHtml(dTxt)}</span>`;
+                    }
+                }
+                return { resBadge, deltaBadge, totalGoals };
+            };
+
+            const hasUsefulCtxData = (item) => Boolean(
+                item && (
+                    item.score
+                    || (item.ah && item.ah !== '-')
+                    || item.ou
+                    || (item.date && item.date !== 'Fecha N/D')
+                )
+            );
+
+            if (!ref) {
+                return `
+                    <div class="th-target-h2h-box ${boxRoleClass}">
+                        <div class="th-target-h2h-head">
+                            <div class="th-target-h2h-head-left">
+                                <span class="th-target-role-chip">${isActual ? 'HOY · ACTUAL' : 'REF. RIVAL'}</span>
+                                <span class="th-target-h2h-title">vs ${escapeTeamHistoryHtml(targetOpp)}</span>
+                                <span class="th-target-badge is-ah-same">Sin cruce previo detectado</span>
+                            </div>
+                        </div>
+                        <div class="th-target-h2h-grid">
+                            <div class="th-target-ctx-empty" style="grid-column:1 / -1; min-height:54px;">
+                                No hay partido reciente de <strong>${escapeTeamHistoryHtml(teamName)}</strong> contra <strong>${escapeTeamHistoryHtml(targetOpp)}</strong> para extraer su H2H previo.
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const refKey = thBuildTargetH2hKey(ref);
+            const h2hData = refKey ? _thTargetH2hCache[refKey] : null;
+            const isLoading = Boolean(refKey && _thTargetH2hInFlight.has(refKey));
+
+            const refNorm = toNormMatch(
+                {
+                    match_id: ref.match_id,
+                    date: ref.date,
+                    home_team: ref.home,
+                    away_team: ref.away,
+                    score: ref.score,
+                    ah: ref.ah,
+                    ou: ref.ou,
+                },
+                teamName,
+                ref.team_is_home
+            );
+
+            // Cabecera de referencia (+ comparativa directa Actual vs Ref del Rival si estamos en ACTUAL)
+            const refVenueChar = ref.team_is_home ? 'H' : 'V';
+            const refVenueBadge = ref.team_is_home
+                ? `<span style="display:inline-block; font-size:.52rem; font-weight:900; background:#dbeafe; color:#1e40af; border:1px solid #bfdbfe; border-radius:3px; padding:0 3px; line-height:1.2;">H</span>`
+                : `<span style="display:inline-block; font-size:.52rem; font-weight:900; background:#ffedd5; color:#9a3412; border:1px solid #fed7aa; border-radius:3px; padding:0 3px; line-height:1.2;">V</span>`;
+            const refStatsBtn = (ref.match_id && refNorm.score)
+                ? `<button type="button" class="th-target-stats-btn"
+                        data-col3-home="${escapeTeamHistoryHtml(ref.home || '')}"
+                        data-col3-away="${escapeTeamHistoryHtml(ref.away || '')}"
+                        data-col3-date="${escapeTeamHistoryHtml(ref.date || '')}"
+                        data-col3-score="${escapeTeamHistoryHtml(refNorm.score || '')}"
+                        data-col3-ah="${escapeTeamHistoryHtml(refNorm.ah || '')}"
+                        data-col3-ou="${escapeTeamHistoryHtml(refNorm.ou || '')}"
+                        data-parent-match-id="${escapeTeamHistoryHtml(compCtx.parentMatchId || '')}"
+                        onclick="toggleCardStats(this, event, '${escapeTeamHistoryHtml(ref.match_id)}')"
+                        title="Ver estadísticas del partido de referencia"><i class="fa-solid fa-chart-simple me-1"></i>Stats</button>`
+                : '';
+
+            let refCompareHtml = '';
+            if (isActual && compCtx.rivalRef) {
+                const rivalRefNorm = toNormMatch(
+                    {
+                        match_id: compCtx.rivalRef.match_id,
+                        date: compCtx.rivalRef.date,
+                        home_team: compCtx.rivalRef.home,
+                        away_team: compCtx.rivalRef.away,
+                        score: compCtx.rivalRef.score,
+                        ah: compCtx.rivalRef.ah,
+                        ou: compCtx.rivalRef.ou,
+                    },
+                    compCtx.rivalTeam,
+                    compCtx.rivalRef.team_is_home
+                );
+                refCompareHtml = buildVsRivalBadges(refNorm, rivalRefNorm, {
+                    venueMismatch: refNorm.isHome !== rivalRefNorm.isHome,
+                });
+            }
+
+            const refPillHtml = `
+                <div class="th-target-ref-pill">
+                    ${ref.date ? `<span class="th-target-ref-date">${escapeTeamHistoryHtml(fmtCompactDate(ref.date))}</span>` : ''}
+                    <span title="${refVenueChar === 'H' ? 'Jugó en Casa' : 'Jugó Fuera'}">${refVenueBadge}</span>
+                    ${refNorm.score ? `<span class="th-target-ref-score">${escapeTeamHistoryHtml(refNorm.score)}</span>` : ''}
+                    <span class="th-target-ref-ah">AH ${escapeTeamHistoryHtml(refNorm.ah || '-')}</span>
+                    ${refNorm.ou ? `<span class="th-target-ref-ou">O/U ${escapeTeamHistoryHtml(refNorm.ou)}</span>` : ''}
+                    ${renderCoverBadge(refNorm.evalRes)}
+                </div>
+            `;
+
+            // Preparar los 2 contextos (Mismo Estadio + Estadio Diferente)
+            let gridInnerHtml = '';
+            if (isLoading && !h2hData) {
+                gridInnerHtml = `<div class="th-target-loading"><i class="fa-solid fa-spinner fa-spin me-1"></i>Cargando 2 contextos H2H vs ${escapeTeamHistoryHtml(targetOpp)}...</div>`;
+            } else {
+                const stadItemRaw = h2hData?.stadium || null;
+                const genItemRaw = h2hData?.general || null;
+
+                let stadCardItem = stadItemRaw ? toNormMatch(stadItemRaw, teamName, resolveHistIsHome(stadItemRaw, ref.team_is_home)) : null;
+                let genCardItem = genItemRaw ? toNormMatch(genItemRaw, teamName, resolveHistIsHome(genItemRaw, ref.team_is_home)) : null;
+
+                let stadIsRefFallback = false;
+                if (!isActual && !hasUsefulCtxData(stadCardItem) && refNorm && refNorm.isHome === compCtx.actualRef.team_is_home && hasUsefulCtxData(refNorm)) {
+                    stadCardItem = { ...refNorm, sourceTag: 'Último en estadio' };
+                    stadIsRefFallback = true;
+                }
+                if (!hasUsefulCtxData(stadCardItem)) stadCardItem = null;
+                if (!hasUsefulCtxData(genCardItem)) genCardItem = null;
+
+                // Preparar base de comparación del rival cuando estamos pintando el panel ACTUAL
+                let rivalCandidates = [];
+                let rivalRefNormForCmp = null;
+                if (isActual && compCtx.rivalRef) {
+                    const rKey = thBuildTargetH2hKey(compCtx.rivalRef);
+                    const rH2h = rKey ? _thTargetH2hCache[rKey] : null;
+                    const rBaseHome = compCtx.rivalRef.team_is_home;
+                    const rAllRaw = [];
+                    if (rH2h?.stadium) rAllRaw.push({ item: rH2h.stadium, slot: 'stadium' });
+                    if (rH2h?.general) rAllRaw.push({ item: rH2h.general, slot: 'general' });
+                    if (Array.isArray(rH2h?.history)) {
+                        rH2h.history.forEach(h => rAllRaw.push({ item: h, slot: 'history' }));
+                    }
+                    rivalCandidates = rAllRaw.map(entry => ({
+                        slot: entry.slot,
+                        norm: toNormMatch(entry.item, compCtx.rivalTeam, rBaseHome),
+                    })).filter(e => hasUsefulCtxData(e.norm));
+                    rivalRefNormForCmp = toNormMatch(
+                        {
+                            match_id: compCtx.rivalRef.match_id,
+                            date: compCtx.rivalRef.date,
+                            home_team: compCtx.rivalRef.home,
+                            away_team: compCtx.rivalRef.away,
+                            score: compCtx.rivalRef.score,
+                            ah: compCtx.rivalRef.ah,
+                            ou: compCtx.rivalRef.ou,
+                        },
+                        compCtx.rivalTeam,
+                        compCtx.rivalRef.team_is_home
+                    );
+                }
+
+                const findRivalMatchForSlot = (targetIsHome, preferSlot) => {
+                    if (!isActual) return { item: null, viaRefFallback: false, venueMismatch: false };
+                    const sameVenueExact = rivalCandidates.find(c => c.slot === preferSlot && c.norm.isHome === targetIsHome);
+                    if (sameVenueExact) return { item: sameVenueExact.norm, viaRefFallback: false, venueMismatch: false };
+                    const sameVenueAny = rivalCandidates.find(c => c.norm.isHome === targetIsHome);
+                    if (sameVenueAny) return { item: sameVenueAny.norm, viaRefFallback: false, venueMismatch: false };
+                    if (rivalRefNormForCmp && rivalRefNormForCmp.isHome === targetIsHome) {
+                        return { item: rivalRefNormForCmp, viaRefFallback: true, venueMismatch: false };
+                    }
+                    const slotMismatch = rivalCandidates.find(c => c.slot === preferSlot) || rivalCandidates[0] || null;
+                    if (slotMismatch) return { item: slotMismatch.norm, viaRefFallback: false, venueMismatch: true };
+                    if (rivalRefNormForCmp) return { item: rivalRefNormForCmp, viaRefFallback: true, venueMismatch: true };
+                    return { item: null, viaRefFallback: false, venueMismatch: false };
+                };
+
+                const refShortLabel = isActual ? 'Hoy' : 'Ref.';
+
+                const renderContextCard = (ctxType, ctxItem, isRefFallbackFlag) => {
+                    const isStad = ctxType === 'stadium';
+                    const titleTxt = isStad ? '🏟️ MISMO ESTADIO' : '✈️ EST. DIFERENTE';
+                    const cardCls = `${isStad ? 'is-stadium' : 'is-general'}${isRefFallbackFlag ? ' is-ref-fallback' : ''}`;
+
+                    if (!ctxItem) {
+                        return `
+                            <div class="th-target-ctx-empty">
+                                <div class="th-target-ctx-label" style="${isStad ? '' : 'color:#6d28d9;'}">${titleTxt}</div>
+                                <div>Sin H2H previo en este contexto</div>
+                            </div>
+                        `;
+                    }
+
+                    const scoreWdlCls = ctxItem.evalRes?.wdl === 'W'
+                        ? 'is-win'
+                        : (ctxItem.evalRes?.wdl === 'D' ? 'is-draw' : (ctxItem.evalRes?.wdl === 'L' ? 'is-loss' : ''));
+                    const ownMovHtml = isRefFallbackFlag ? '' : buildOwnMovBadge(ctxItem, ref);
+                    const ouCmp = buildOwnOuMovInfo(ctxItem, refNorm);
+
+                    let vsRivalHtml = '';
+                    if (isActual) {
+                        const targetIsHome = isStad ? compCtx.actualRef.team_is_home : !compCtx.actualRef.team_is_home;
+                        const rivalBasis = findRivalMatchForSlot(targetIsHome, isStad ? 'stadium' : 'general');
+                        if (rivalBasis.item) {
+                            vsRivalHtml = buildVsRivalBadges(ctxItem, rivalBasis.item, {
+                                viaRefFallback: rivalBasis.viaRefFallback,
+                                venueMismatch: rivalBasis.venueMismatch,
+                            });
+                        }
+                    }
+
+                    const statsBtnHtml = ctxItem.match_id
+                        ? `<button type="button" class="th-target-stats-btn"
+                                data-col3-home="${escapeTeamHistoryHtml(ctxItem.home_team || '')}"
+                                data-col3-away="${escapeTeamHistoryHtml(ctxItem.away_team || '')}"
+                                data-col3-date="${escapeTeamHistoryHtml(ctxItem.date || '')}"
+                                data-col3-score="${escapeTeamHistoryHtml(ctxItem.score || '')}"
+                                data-col3-ah="${escapeTeamHistoryHtml(ctxItem.ah || '')}"
+                                data-col3-ou="${escapeTeamHistoryHtml(ctxItem.ou || '')}"
+                                data-parent-match-id="${escapeTeamHistoryHtml(compCtx.parentMatchId || '')}"
+                                onclick="toggleCardStats(this, event, '${escapeTeamHistoryHtml(ctxItem.match_id)}')"
+                                title="Ver estadísticas de este H2H"><i class="fa-solid fa-chart-simple me-1"></i>Stats</button>`
+                        : '';
+
+                    const matchupTip = `${ctxItem.home_team} ${ctxItem.score || '-'} ${ctxItem.away_team}`;
+                    const homeDisplay = thIsSameTeam(ctxItem.home_team, teamName)
+                        ? `<strong>${escapeTeamHistoryHtml(ctxItem.home_team)}</strong>`
+                        : escapeTeamHistoryHtml(ctxItem.home_team);
+                    const awayDisplay = thIsSameTeam(ctxItem.away_team, teamName)
+                        ? `<strong>${escapeTeamHistoryHtml(ctxItem.away_team)}</strong>`
+                        : escapeTeamHistoryHtml(ctxItem.away_team);
+
+                    return `
+                        <div class="th-target-ctx-card ${cardCls} pre-col3-stats-wrap">
+                            <div class="th-target-ctx-top">
+                                <span class="th-target-ctx-label">${titleTxt}${ctxItem.sourceTag ? ` <span class="th-target-badge is-tag">${escapeTeamHistoryHtml(ctxItem.sourceTag)}</span>` : ''}</span>
+                                <span style="display:inline-flex; align-items:center; gap:3px;">
+                                    <span class="th-target-ctx-date">${escapeTeamHistoryHtml(fmtCompactDate(ctxItem.date))}</span>
+                                    ${renderCoverBadge(ctxItem.evalRes)}
+                                </span>
+                            </div>
+                            <div class="th-target-ctx-body">
+                                <div class="th-target-ctx-scoreline">
+                                    <span class="th-target-ctx-score ${scoreWdlCls}">${escapeTeamHistoryHtml(ctxItem.score || '-')}</span>
+                                    <span class="th-target-ctx-teams" title="${escapeTeamHistoryHtml(matchupTip)}">${homeDisplay} <span class="text-muted">vs</span> ${awayDisplay}</span>
+                                    ${ouCmp.totalGoals !== null ? `<span class="th-target-ctx-goals" title="Total de goles en este H2H">${ouCmp.totalGoals}g</span>` : ''}
+                                </div>
+                                <div class="th-target-cmp-grid">
+                                    <div class="th-target-cmp-row">
+                                        <span class="th-target-cmp-left">
+                                            <span class="th-target-cmp-key">AH</span>
+                                            <span class="th-target-cmp-val">${escapeTeamHistoryHtml(ctxItem.ah || '-')}</span>
+                                            <span class="th-target-cmp-arrow">→</span>
+                                            <span class="th-target-cmp-ref">${refShortLabel} ${escapeTeamHistoryHtml(refNorm.ah || '-')}</span>
+                                        </span>
+                                        <span class="th-target-cmp-badges">${ownMovHtml}</span>
+                                    </div>
+                                    <div class="th-target-cmp-row">
+                                        <span class="th-target-cmp-left">
+                                            <span class="th-target-cmp-key">O/U</span>
+                                            <span class="th-target-cmp-val">${escapeTeamHistoryHtml(ctxItem.ou || '-')}</span>
+                                            ${ouCmp.resBadge}
+                                            ${refNorm.ou ? `<span class="th-target-cmp-arrow">→</span><span class="th-target-cmp-ref">${refShortLabel} ${escapeTeamHistoryHtml(refNorm.ou)}</span>` : ''}
+                                        </span>
+                                        <span class="th-target-cmp-badges">${ouCmp.deltaBadge}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            ${(vsRivalHtml || statsBtnHtml) ? `
+                                <div class="th-target-ctx-foot">
+                                    <div class="th-target-ctx-badges">${vsRivalHtml}</div>
+                                    ${statsBtnHtml}
+                                </div>
+                            ` : ''}
+                            <div class="pre-card-stats-container" style="display:none;"></div>
+                        </div>
+                    `;
+                };
+
+                gridInnerHtml = `
+                    ${renderContextCard('stadium', stadCardItem, stadIsRefFallback)}
+                    ${renderContextCard('general', genCardItem, false)}
+                `;
+            }
+
+            return `
+                <div class="th-target-h2h-box ${boxRoleClass}">
+                    <div class="pre-col3-stats-wrap">
+                        <div class="th-target-h2h-head">
+                            <div class="th-target-h2h-head-left">
+                                <span class="th-target-role-chip">${isActual ? 'HOY · ACTUAL' : 'REF. RIVAL'}</span>
+                                <span class="th-target-h2h-title">vs ${escapeTeamHistoryHtml(targetOpp)}</span>
+                                ${refPillHtml}
+                            </div>
+                            <div class="th-target-h2h-head-right">
+                                ${refStatsBtn}
+                                <button type="button" class="th-target-refresh-btn" onclick="refreshTargetComparisonH2h('${escapeTeamHistoryHtml(panelSide)}', '${escapeTeamHistoryHtml(compCtx.parentMatchId)}', event)" title="Actualizar H2H directo desde el servidor">
+                                    <i class="fa-solid fa-rotate${isLoading ? ' fa-spin' : ''}"></i>
+                                </button>
+                            </div>
+                        </div>
+                        ${refCompareHtml ? `<div class="th-target-vs-strip"><span class="th-target-vs-label">vs ${escapeTeamHistoryHtml(compCtx.rivalTeam)}:</span>${refCompareHtml}</div>` : ''}
+                        <div class="pre-card-stats-container" style="display:none;"></div>
+                    </div>
+                    <div class="th-target-h2h-grid">
+                        ${gridInnerHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderTeamHistorySinglePanel(data, isOpponent = false, panelSide = '', targetH2hCtx = null) {
             if (!data) return '';
             if (data.error) {
                 return `
@@ -22440,9 +24282,39 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             const hasCommonRivals = false;
 
             const pMid = window._activeInlineParentMatchId || window._currentTeamHistoryParentMatchId;
+            const cleanPMid = String(pMid || '').replace(/\D/g, '');
             const pm = resolveTeamHistoryParentMatch(pMid);
             const parentHome = pm ? String(pm.home_name || pm.home || '').trim() : '';
             const parentAway = pm ? String(pm.away_name || pm.away || '').trim() : '';
+            const parentCurrentOu = window.OuContextAnalyzer
+                ? window.OuContextAnalyzer.pickValidOu(
+                    pm?.main_match_odds?.goals_linea,
+                    pm?.main_match_odds?.goals_ou,
+                    pm?.goal_line,
+                    pm?.goals_linea,
+                    pm?.ou_line,
+                    pm?.ou,
+                    pm?.current?.goal_line,
+                    pm?.current?.ou_line,
+                    pm?.pre_match_context?.current?.goal_line,
+                    pm?.pre_match_context?.current?.ou_line,
+                    targetH2hCtx?.actualRef?.ou,
+                    cleanPMid ? _teamHistoryOuCache?.[cleanPMid] : ''
+                )
+                : (pm?.main_match_odds?.goals_linea ?? pm?.goal_line ?? pm?.goals_linea ?? pm?.ou_line ?? pm?.ou ?? (targetH2hCtx?.actualRef?.ou || ''));
+            const parentCurrentAh = window.OuContextAnalyzer
+                ? window.OuContextAnalyzer.pickValidAh(
+                    pm?.handicap,
+                    pm?.main_match_odds?.ah_linea,
+                    pm?.ah_line,
+                    pm?.ah,
+                    pm?.current?.ah_line,
+                    pm?.pre_match_context?.current?.ah_line,
+                    pm?.candidate?.ah_real,
+                    pm?.candidate?.ah,
+                    targetH2hCtx?.actualRef?.ah
+                )
+                : (pm?.handicap ?? pm?.main_match_odds?.ah_linea ?? pm?.ah_line ?? targetH2hCtx?.actualRef?.ah ?? '');
 
             const isParentHome = Boolean(parentHome && (typeof sameTeamName === 'function' ? sameTeamName(teamName, parentHome) : teamName.toLowerCase() === parentHome.toLowerCase()));
             const isParentAway = Boolean(parentAway && (typeof sameTeamName === 'function' ? sameTeamName(teamName, parentAway) : teamName.toLowerCase() === parentAway.toLowerCase()));
@@ -22454,7 +24326,16 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             const searchQuery = isOpponent ? (window._currentOpponentSearchQuery || '') : (window._currentTeamHistorySearchQuery || '');
             const currentLimit = isOpponent ? (window._opponentHistoryLimit ?? 10) : (window._teamHistoryLimit ?? 10);
 
-            const { filtered, visibleMatches, isLimited } = getTeamHistoryVisibleMatches(data, isOpponent);
+            const {
+                filtered,
+                visibleMatches,
+                isLimited,
+                hasDateGap,
+                afterGapCount,
+                gapDays,
+                gapCutIndex,
+                showDateGap,
+            } = getTeamHistoryVisibleMatches(data, isOpponent);
 
             let wins = 0, draws = 0, losses = 0;
             let coverWins = 0, coverLosses = 0, coverPush = 0;
@@ -22508,6 +24389,8 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 : '';
 
             let tableRowsHtml = '';
+            const thOuRows = [];
+            const thAhRows = [];
             if (totalVis === 0) {
                 tableRowsHtml = `
                     <tr>
@@ -22552,6 +24435,18 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                     const isOuUnavail = !effOu && Boolean(cleanMid && _teamHistoryOuUnavailable[cleanMid]);
                     const isOuLoading = !effOu && !isOuUnavail && Boolean(cleanMid);
                     const ouLoadedAttr = (effOu || isOuUnavail || !cleanMid) ? '1' : '0';
+                    thOuRows.push({
+                        score: m.score || '',
+                        ou: effOu,
+                        rival: m.rival || '',
+                        isLoading: isOuLoading,
+                    });
+                    thAhRows.push({
+                        score: m.score || '',
+                        ah: m.ah || '',
+                        rival: m.rival || '',
+                        teamIsHome: isHome,
+                    });
 
                     const statsBtn = m.match_id
                         ? `<button type="button" class="pre-context-stats-btn th-stats-btn" id="th-stats-btn-${prefix}-${idx}"
@@ -22570,12 +24465,16 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                             title="Ver estadísticas y ataques peligrosos"><i class="fa-solid fa-chart-simple me-1"></i>Stats</button>`
                         : `<span class="text-muted small">-</span>`;
 
-                    return `
-                        <tr class="pre-context-row ${rowClass}" id="th-match-row-${prefix}-${idx}">
+                    const gapSepHtml = (showDateGap && hasDateGap && gapCutIndex >= 0 && idx === gapCutIndex)
+                        ? `<tr class="th-date-gap-sep"><td colspan="8"><i class="fa-solid fa-clock-rotate-left me-1"></i>Salto de ${gapDays} días · Partidos anteriores al parón/temporada</td></tr>`
+                        : '';
+
+                    return `${gapSepHtml}
+                        <tr class="pre-context-row ${rowClass}" id="th-match-row-${prefix}-${idx}" data-rival-name="${escapeTeamHistoryHtml(m.rival || '')}" data-team-is-home="${isHome ? '1' : '0'}" data-context-ah="${escapeTeamHistoryHtml(m.ah || '')}">
                             <td class="th-col-date" title="${escapeTeamHistoryHtml(m.date || '-')}">${venueBadge}${escapeTeamHistoryHtml(fmtCompactDate(m.date))}</td>
                             <td class="th-col-league">${escapeTeamHistoryHtml(m.league_id || '-')}</td>
                             <td class="th-col-rival" title="${escapeTeamHistoryHtml(m.rival || '-')}"><div class="text-truncate">${escapeTeamHistoryHtml(m.rival || '-')}</div></td>
-                            <td class="th-col-ou" data-ou-mid="${escapeTeamHistoryHtml(cleanMid)}" data-ou-score="${escapeTeamHistoryHtml(m.score || '')}" data-ou-loaded="${ouLoadedAttr}">${renderTeamHistoryOuCellHtml(effOu, m.score || '', isOuLoading)}</td>
+                            <td class="th-col-ou" data-ou-mid="${escapeTeamHistoryHtml(cleanMid)}" data-ou-score="${escapeTeamHistoryHtml(m.score || '')}" data-ou-val="${escapeTeamHistoryHtml(effOu)}" data-ou-loaded="${ouLoadedAttr}">${renderTeamHistoryOuCellHtml(effOu, m.score || '', isOuLoading)}</td>
                             <td class="th-col-score" style="color:${scoreColor};">${escapeTeamHistoryHtml(m.score || '-')}</td>
                             <td class="th-col-ah" style="color:${scoreColor};">${escapeTeamHistoryHtml(m.ah || '-')}</td>
                             <td class="th-col-eval"><span class="th-ah-pill ${ahPillClass}">${escapeTeamHistoryHtml(ahLabel)}</span></td>
@@ -22595,6 +24494,9 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             const recent10TotalHandler = isOpponent ? 'toggleOpponentRecent10Total' : 'toggleTeamHistoryRecent10Total';
             const searchHandler = isOpponent ? 'handleOpponentSearch' : 'handleTeamHistorySearch';
             const leagueFilterHandler = isOpponent ? 'toggleOpponentLeagueFilter' : 'toggleTeamHistoryLeagueFilter';
+            const dateGapHandler = isOpponent ? 'toggleOpponentDateGap' : 'toggleTeamHistoryDateGap';
+            const gapBtnCountWord = afterGapCount === 1 ? 'partido anterior' : 'partidos anteriores';
+            const gapHideCountWord = afterGapCount === 1 ? 'partido tras salto' : 'partidos tras salto';
 
             const isRecent10TotalChecked = (defaultVenue === 'home' || defaultVenue === 'away')
                 ? (venueFilter === 'all' && !isCommonFilter)
@@ -22625,7 +24527,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                             ${actualTag}
                             <span class="${roleClass}">${escapeTeamHistoryHtml(roleText)}</span>
                         </div>
-                        <span class="text-muted text-nowrap" style="font-size:.62rem; font-weight:700;">${totalVis}${isLimited ? '/' + filtered.length : ''} partidos</span>
+                        <span class="text-muted text-nowrap" style="font-size:.62rem; font-weight:700;">${totalVis}${isLimited ? '/' + filtered.length : ''} partidos${(hasDateGap && !showDateGap) ? `<span class="th-date-gap-chip" title="${afterGapCount} partidos ocultos por salto > 45 días">+${afterGapCount} &gt;45d</span>` : ''}</span>
                     </div>
 
                     <div class="th-panel-filters">
@@ -22645,17 +24547,23 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                         <input type="text" class="th-panel-search" placeholder="Buscar rival..." value="${escapeTeamHistoryHtml(searchQuery)}" oninput="${searchHandler}(this.value)">
                     </div>
 
-                    <div class="pre-context-summary">
-                        <div class="pre-summary-group">
-                            <span class="is-win">V ${wins}</span>
-                            <span class="is-draw">E ${draws}</span>
-                            <span class="is-loss">D ${losses}</span>
-                        </div>
-                        <div class="pre-summary-group">
-                            <span class="is-ah-cover" title="Partidos visibles donde supera el hándicap asiático">Supera AH: ${coverWins}/${totalVis} (${coverPct}%)</span>
-                            ${coverPush ? `<span class="is-same-ha" title="Partidos nulos de hándicap">Nulo: ${coverPush}</span>` : ''}
-                        </div>
-                    </div>
+                    ${(() => {
+                        const thSideRole = isParentAway ? 'away' : 'home';
+                        const thAhSumHtml = (window.OuContextAnalyzer && typeof window.OuContextAnalyzer.buildTeamAhSummaryHtml === 'function')
+                            ? window.OuContextAnalyzer.buildTeamAhSummaryHtml(thAhRows, parentCurrentAh, thSideRole)
+                            : '';
+                        const fallbackThAhHtml = `<div class="pre-summary-group"><span class="is-win">V ${wins}</span><span class="is-draw">E ${draws}</span><span class="is-loss">D ${losses}</span></div><div class="pre-summary-group"><span class="is-ah-cover" title="Partidos visibles donde supera el hándicap asiático">Supera AH: ${coverWins}/${totalVis} (${coverPct}%)</span>${coverPush ? `<span class="is-same-ha" title="Partidos nulos de hándicap">Nulo: ${coverPush}</span>` : ''}</div>`;
+                        return `<div class="pre-context-summary" data-ah-summary-slot="1" data-side-role="${thSideRole}" data-target-ah="${escapeTeamHistoryHtml(parentCurrentAh)}"${totalVis ? '' : ' style="display:none;"'}>${thAhSumHtml || fallbackThAhHtml}</div>`;
+                    })()}
+
+                    ${(() => {
+                        const thOuSumHtml = (typeof buildTeamOuMiniSummaryHtml === 'function')
+                            ? buildTeamOuMiniSummaryHtml(thOuRows, parentCurrentOu)
+                            : '';
+                        return `<div class="pre-context-ou-summary" data-ou-summary-slot="1" data-target-ou="${escapeTeamHistoryHtml(parentCurrentOu)}"${thOuSumHtml ? '' : ' style="display:none;"'}>${thOuSumHtml}</div>`;
+                    })()}
+
+                    ${targetH2hCtx ? renderPanelTargetH2hStrip(panelSide, teamName, targetH2hCtx) : ''}
 
                     <div class="th-panel-table-wrap">
                         <table class="th-panel-table">
@@ -22690,6 +24598,15 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                             </button>
                         </div>
                     ` : '')}
+                    ${hasDateGap ? `
+                        <div class="pre-context-date-gap-wrap" style="padding:4px 6px; border-top:1px solid ${showDateGap ? '#e2e8f0' : '#fde68a'}; background:${showDateGap ? '#f8fafc' : '#fffbeb'}; text-align:center;">
+                            <button type="button" class="th-date-gap-btn" onclick="${dateGapHandler}(${!showDateGap})" style="width:100%; border:1px solid ${showDateGap ? '#cbd5e1' : '#f59e0b'}; background:#ffffff; color:${showDateGap ? '#475569' : '#b45309'}; border-radius:5px; font-size:.62rem; font-weight:800; padding:3px 8px; cursor:pointer; line-height:1.25;">
+                                ${showDateGap
+                                    ? `<i class="fa-solid fa-angles-up me-1"></i>Ocultar ${afterGapCount} ${gapHideCountWord} (${gapDays}d)`
+                                    : `<i class="fa-solid fa-calendar-xmark me-1"></i>Salto de ${gapDays} días · Mostrar ${afterGapCount} ${gapBtnCountWord}`}
+                            </button>
+                        </div>
+                    ` : ''}
                 </div>
             `;
         }
@@ -22773,17 +24690,55 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                         modalTitle.innerHTML = `<i class="fa-solid fa-code-compare me-1 text-primary"></i>${escapeTeamHistoryHtml(leftData.team_name)} <span class="text-muted fw-normal" style="font-size:.76rem;">vs</span> ${escapeTeamHistoryHtml(rightData.team_name)}`;
                     }
 
+                    const targetCompCtx = resolveTargetComparisonContext(leftData, rightData, pMid);
+                    if (targetCompCtx) {
+                        ensureTargetComparisonH2hLoaded(targetCompCtx, pMid);
+                    }
+
+                    const cleanModalPMid = String(pMid || '').replace(/\D/g, '');
+                    const modalTargetOu = window.OuContextAnalyzer
+                        ? window.OuContextAnalyzer.pickValidOu(
+                            targetCompCtx?.actualRef?.ou,
+                            pm?.main_match_odds?.goals_linea,
+                            pm?.main_match_odds?.goals_ou,
+                            pm?.goal_line,
+                            pm?.goals_linea,
+                            pm?.ou_line,
+                            pm?.ou,
+                            pm?.current?.goal_line,
+                            pm?.current?.ou_line,
+                            pm?.pre_match_context?.current?.goal_line,
+                            pm?.pre_match_context?.current?.ou_line,
+                            cleanModalPMid ? _teamHistoryOuCache?.[cleanModalPMid] : ''
+                        )
+                        : '';
+                    const modalTargetAh = window.OuContextAnalyzer
+                        ? window.OuContextAnalyzer.pickValidAh(
+                            targetCompCtx?.actualRef?.ah,
+                            pm?.handicap,
+                            pm?.main_match_odds?.ah_linea,
+                            pm?.ah_line,
+                            pm?.ah,
+                            pm?.current?.ah_line,
+                            pm?.pre_match_context?.current?.ah_line,
+                            pm?.candidate?.ah_real,
+                            pm?.candidate?.ah
+                        )
+                        : '';
+                    const modalSubjectSide = targetCompCtx?.actualSide || 'left';
+
                     modalBody.innerHTML = `
                         <div class="th-parallel-scroll">
                             <div class="th-parallel-grid">
                                 <div class="th-parallel-col">
-                                    ${renderTeamHistorySinglePanel(leftData, leftIsOpp, 'left')}
+                                    ${renderTeamHistorySinglePanel(leftData, leftIsOpp, 'left', targetCompCtx)}
                                 </div>
                                 <div class="th-parallel-col">
-                                    ${renderTeamHistorySinglePanel(rightData, rightIsOpp, 'right')}
+                                    ${renderTeamHistorySinglePanel(rightData, rightIsOpp, 'right', targetCompCtx)}
                                 </div>
                             </div>
                         </div>
+                        <div class="th-ou-compare-slot" data-th-ou-compare-slot="1" data-parent-match-id="${escapeTeamHistoryHtml(cleanModalPMid)}" data-target-ou="${escapeTeamHistoryHtml(modalTargetOu)}" data-target-ah="${escapeTeamHistoryHtml(modalTargetAh)}" data-left-name="${escapeTeamHistoryHtml(leftData.team_name || '')}" data-right-name="${escapeTeamHistoryHtml(rightData.team_name || '')}" data-subject-side="${escapeTeamHistoryHtml(modalSubjectSide)}"></div>
                         ${renderTeamHistoryCommonRivalsSection(leftData, rightData, leftIsOpp, rightIsOpp)}
                     `;
                 } else {
@@ -22814,6 +24769,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 }
                 modalBody.innerHTML = renderTeamHistorySinglePanel(data, false);
             }
+            if (typeof refreshOuMiniSummariesInDom === 'function') refreshOuMiniSummariesInDom(modalBody);
             hydrateVisibleTeamHistoryOu(modalBody);
 
             if (window._activeInlineParentMatchId) {

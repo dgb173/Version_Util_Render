@@ -1,5 +1,5 @@
-const STATIC_CACHE = 'precacheo-static-v3';
-const API_CACHE = 'precacheo-api-v3';
+const STATIC_CACHE = 'precacheo-static-v4';
+const API_CACHE = 'precacheo-api-v4';
 
 const OFFLINE_SHELL = [
     '/precacheo',
@@ -144,7 +144,18 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (sameOrigin && url.pathname.startsWith('/static/')) {
-        event.respondWith(cacheFirst(request, STATIC_CACHE));
+        event.respondWith((async () => {
+            const cache = await caches.open(STATIC_CACHE);
+            try {
+                const response = await fetch(request);
+                if (response && response.ok) {
+                    await cache.put(request, response.clone());
+                }
+                return response;
+            } catch (_) {
+                return (await cache.match(request)) || Response.error();
+            }
+        })());
         return;
     }
 

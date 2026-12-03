@@ -1,0 +1,1171 @@
+{
+  "version": "1.0.0",
+  "total_matches_analyzed": 37313,
+  "categories": {
+    "AH_0": {
+      "id": "AH_0",
+      "bucket": "data_ah_0.json",
+      "label": "AH 0 (Parejo / DNB)",
+      "sample_size": 5114,
+      "baseline": {
+        "home_cover_wr": 48.47,
+        "away_cover_wr": 51.53,
+        "push_pct": 28.02,
+        "home_ev": -0.0221,
+        "away_ev": 0.0221
+      },
+      "correlations": {
+        "eff_win_gap": {
+          "label": "Diferencial de Victorias (Tabla + Forma)",
+          "n": 2557,
+          "corr": 0.021,
+          "wr_top": 47.8,
+          "wr_bot": 45.7,
+          "spread_pp": 2.11
+        },
+        "rec_win_gap": {
+          "label": "Victorias en Últimos Partidos",
+          "n": 2557,
+          "corr": 0.0126,
+          "wr_top": 47.5,
+          "wr_bot": 45.0,
+          "spread_pp": 2.58
+        },
+        "sim_gap": {
+          "label": "Simulación a la Línea Exacta de Hoy",
+          "n": 2497,
+          "corr": 0.0069,
+          "wr_top": 48.7,
+          "wr_bot": 45.7,
+          "spread_pp": 3.0
+        },
+        "status_vs_line": {
+          "label": "Jerarquía Habitual vs Línea de Hoy (Anti-Inflación)",
+          "n": 2521,
+          "corr": -0.0006,
+          "wr_top": 48.2,
+          "wr_bot": 46.8,
+          "spread_pp": 1.43
+        },
+        "common_exig_gap": {
+          "label": "Jerarquía de Mercado en Rivales Comunes",
+          "n": 2082,
+          "corr": 0.0003,
+          "wr_top": 48.0,
+          "wr_bot": 46.4,
+          "spread_pp": 1.59
+        },
+        "common_gd_gap": {
+          "label": "Diferencia de Goles ante Rivales Comunes",
+          "n": 2182,
+          "corr": 0.0097,
+          "wr_top": 49.0,
+          "wr_bot": 47.6,
+          "spread_pp": 1.38
+        },
+        "own_cov_gap": {
+          "label": "Cobertura Bruta Propia Línea (Ingenuo)",
+          "n": 2510,
+          "corr": 0.011,
+          "wr_top": 48.4,
+          "wr_bot": 47.5,
+          "spread_pp": 0.96
+        },
+        "res_gap": {
+          "label": "Margen Residual Bruto vs Propia Línea",
+          "n": 2521,
+          "corr": 0.0136,
+          "wr_top": 47.4,
+          "wr_bot": 46.1,
+          "spread_pp": 1.31
+        },
+        "gd_gap": {
+          "label": "Diferencial de Goles General (GF-GC)",
+          "n": 2557,
+          "corr": 0.0163,
+          "wr_top": 48.9,
+          "wr_bot": 46.9,
+          "spread_pp": 2.0
+        },
+        "win2_gap": {
+          "label": "Capacidad de Ganar por 2+ Goles",
+          "n": 2557,
+          "corr": 0.014,
+          "wr_top": 49.3,
+          "wr_bot": 48.8,
+          "spread_pp": 0.47
+        },
+        "h2h_win": {
+          "label": "Ganador de Hándicap en H2H Directo",
+          "n": 2000,
+          "corr": 0.0151,
+          "wr_top": 48.3,
+          "wr_bot": 46.5,
+          "spread_pp": 1.8
+        }
+      },
+      "weights_5pt": {
+        "eff_win_gap": 0.766,
+        "sim_gap": 1.089,
+        "status_vs_line": 0.519,
+        "common_exig_gap": 0.577,
+        "common_gd_gap": 0.501,
+        "gd_gap": 0.726,
+        "win2_gap": 0.171,
+        "h2h_win": 0.653
+      },
+      "validated_rules": [
+        {
+          "id": "CT_FAKE_HOME_COVER_VS_REAL_AWAY_STATUS",
+          "kind": "CONTRA",
+          "side": "AWAY",
+          "title": "Cobertura Cosmética Local vs Jerarquía Real Visitante",
+          "desc": "Local tiene mejor % de cobertura bruta que el Visitante, pero el Visitante tiene estatus de mercado superior (status_vs_line <= -0.5).",
+          "n": 77,
+          "decided": 60,
+          "wins": 35,
+          "losses": 25,
+          "pushes": 17,
+          "wr": 58.33,
+          "lift_pp": 6.8,
+          "ev_unit": 0.1299,
+          "train_wr": 56.1,
+          "test_wr": 63.16,
+          "impact_pts": 0.91
+        },
+        {
+          "id": "DIR_UNDERVALUED_STATUS_AWAY",
+          "kind": "DIRECTA",
+          "side": "AWAY",
+          "title": "Visitante Infravalorado por Línea Actual vs Rango Habitual",
+          "desc": "La diferencia habitual de hándicap favorece al Visitante en >=+0.75g más de lo que pide hoy y gana más que el Local.",
+          "n": 45,
+          "decided": 28,
+          "wins": 18,
+          "losses": 10,
+          "pushes": 17,
+          "wr": 64.29,
+          "lift_pp": 12.76,
+          "ev_unit": 0.1778,
+          "train_wr": 57.89,
+          "test_wr": 77.78,
+          "impact_pts": 1.7
+        },
+        {
+          "id": "DIR_AWAY_WIN_DOMINANCE_AND_SIM",
+          "kind": "DIRECTA",
+          "side": "AWAY",
+          "title": "Dominio Real de Victorias + Simulación Hoy pro-Visitante",
+          "desc": "Visitante supera en >=+20% de victorias reales al Local y >=+25% simulando la línea exacta de hoy.",
+          "n": 405,
+          "decided": 284,
+          "wins": 162,
+          "losses": 122,
+          "pushes": 121,
+          "wr": 57.04,
+          "lift_pp": 5.51,
+          "ev_unit": 0.0988,
+          "train_wr": 57.69,
+          "test_wr": 55.26,
+          "impact_pts": 0.73
+        }
+      ]
+    },
+    "AH_P05": {
+      "id": "AH_P05",
+      "bucket": "data_ah_0.5.json",
+      "label": "Local Fav Corto (-0.25 / -0.5 / -0.75)",
+      "sample_size": 14895,
+      "baseline": {
+        "home_cover_wr": 49.12,
+        "away_cover_wr": 50.88,
+        "push_pct": 0.0,
+        "home_ev": 0.0088,
+        "away_ev": -0.0088
+      },
+      "correlations": {
+        "eff_win_gap": {
+          "label": "Diferencial de Victorias (Tabla + Forma)",
+          "n": 10423,
+          "corr": 0.0421,
+          "wr_top": 51.8,
+          "wr_bot": 46.8,
+          "spread_pp": 5.07
+        },
+        "rec_win_gap": {
+          "label": "Victorias en Últimos Partidos",
+          "n": 10423,
+          "corr": 0.0365,
+          "wr_top": 51.5,
+          "wr_bot": 47.9,
+          "spread_pp": 3.6
+        },
+        "sim_gap": {
+          "label": "Simulación a la Línea Exacta de Hoy",
+          "n": 10423,
+          "corr": 0.031,
+          "wr_top": 50.8,
+          "wr_bot": 48.0,
+          "spread_pp": 2.88
+        },
+        "status_vs_line": {
+          "label": "Jerarquía Habitual vs Línea de Hoy (Anti-Inflación)",
+          "n": 10236,
+          "corr": -0.0139,
+          "wr_top": 48.2,
+          "wr_bot": 50.9,
+          "spread_pp": -2.7
+        },
+        "common_exig_gap": {
+          "label": "Jerarquía de Mercado en Rivales Comunes",
+          "n": 8256,
+          "corr": 0.0459,
+          "wr_top": 52.1,
+          "wr_bot": 46.7,
+          "spread_pp": 5.45
+        },
+        "common_gd_gap": {
+          "label": "Diferencia de Goles ante Rivales Comunes",
+          "n": 8747,
+          "corr": 0.0301,
+          "wr_top": 51.0,
+          "wr_bot": 48.0,
+          "spread_pp": 2.98
+        },
+        "own_cov_gap": {
+          "label": "Cobertura Bruta Propia Línea (Ingenuo)",
+          "n": 10150,
+          "corr": 0.0113,
+          "wr_top": 49.8,
+          "wr_bot": 47.9,
+          "spread_pp": 1.92
+        },
+        "res_gap": {
+          "label": "Margen Residual Bruto vs Propia Línea",
+          "n": 10236,
+          "corr": 0.0187,
+          "wr_top": 50.1,
+          "wr_bot": 47.2,
+          "spread_pp": 2.9
+        },
+        "gd_gap": {
+          "label": "Diferencial de Goles General (GF-GC)",
+          "n": 10423,
+          "corr": 0.0328,
+          "wr_top": 51.8,
+          "wr_bot": 47.3,
+          "spread_pp": 4.55
+        },
+        "win2_gap": {
+          "label": "Capacidad de Ganar por 2+ Goles",
+          "n": 10423,
+          "corr": 0.0211,
+          "wr_top": 50.3,
+          "wr_bot": 48.0,
+          "spread_pp": 2.3
+        },
+        "h2h_win": {
+          "label": "Ganador de Hándicap en H2H Directo",
+          "n": 7990,
+          "corr": 0.001,
+          "wr_top": 49.2,
+          "wr_bot": 49.2,
+          "spread_pp": 0.04
+        }
+      },
+      "weights_5pt": {
+        "eff_win_gap": 1.089,
+        "sim_gap": 0.619,
+        "status_vs_line": 0.0,
+        "common_exig_gap": 1.171,
+        "common_gd_gap": 0.64,
+        "gd_gap": 0.978,
+        "win2_gap": 0.494,
+        "h2h_win": 0.009
+      },
+      "validated_rules": [
+        {
+          "id": "CT_HOME_DOG_INFLATED_LOW_WINS",
+          "kind": "CONTRA",
+          "side": "AWAY",
+          "title": "Trampa Local Inflado (Pocas Victorias + Subida de Exigencia)",
+          "desc": "El Local cubre mucho como perro pero gana <=34% de partidos y hoy el mercado le sube la exigencia (>=+0.5g).",
+          "n": 202,
+          "decided": 202,
+          "wins": 118,
+          "losses": 84,
+          "pushes": 0,
+          "wr": 58.42,
+          "lift_pp": 7.54,
+          "ev_unit": 0.1188,
+          "train_wr": 59.21,
+          "test_wr": 56.0,
+          "impact_pts": 1.01
+        },
+        {
+          "id": "CT_FAKE_HOME_COVER_VS_REAL_AWAY_STATUS",
+          "kind": "CONTRA",
+          "side": "AWAY",
+          "title": "Cobertura Cosmética Local vs Jerarquía Real Visitante",
+          "desc": "Local tiene mejor % de cobertura bruta que el Visitante, pero el Visitante tiene estatus de mercado superior (status_vs_line <= -0.5).",
+          "n": 359,
+          "decided": 359,
+          "wins": 197,
+          "losses": 162,
+          "pushes": 0,
+          "wr": 54.87,
+          "lift_pp": 3.99,
+          "ev_unit": 0.0766,
+          "train_wr": 53.9,
+          "test_wr": 57.78,
+          "impact_pts": 0.53
+        },
+        {
+          "id": "DIR_COMMON_HIERARCHY_PRO_AWAY",
+          "kind": "DIRECTA",
+          "side": "AWAY",
+          "title": "Brecha de Jerarquía y Resultado en Rivales Comunes (Visitante)",
+          "desc": "Ante los mismos rivales, el Visitante tuvo >=+0.5g más de respeto del mercado y mejor diferencia de goles.",
+          "n": 74,
+          "decided": 74,
+          "wins": 43,
+          "losses": 31,
+          "pushes": 0,
+          "wr": 58.11,
+          "lift_pp": 7.23,
+          "ev_unit": 0.0878,
+          "train_wr": 59.26,
+          "test_wr": 55.0,
+          "impact_pts": 0.96
+        },
+        {
+          "id": "DIR_HOME_WIN_DOMINANCE_AND_SIM",
+          "kind": "DIRECTA",
+          "side": "HOME",
+          "title": "Dominio Real de Victorias + Simulación Hoy pro-Local",
+          "desc": "Local supera en >=+20% de victorias reales al Visitante y también lo supera >=+25% simulando la línea exacta de hoy.",
+          "n": 1195,
+          "decided": 1195,
+          "wins": 652,
+          "losses": 543,
+          "pushes": 0,
+          "wr": 54.56,
+          "lift_pp": 5.44,
+          "ev_unit": 0.0665,
+          "train_wr": 54.51,
+          "test_wr": 54.68,
+          "impact_pts": 0.73
+        }
+      ]
+    },
+    "AH_M05": {
+      "id": "AH_M05",
+      "bucket": "data_minus_ah_0.5.json",
+      "label": "Visitante Fav Corto (+0.25 / +0.5 / +0.75)",
+      "sample_size": 5833,
+      "baseline": {
+        "home_cover_wr": 50.97,
+        "away_cover_wr": 49.03,
+        "push_pct": 0.0,
+        "home_ev": -0.021,
+        "away_ev": 0.021
+      },
+      "correlations": {
+        "eff_win_gap": {
+          "label": "Diferencial de Victorias (Tabla + Forma)",
+          "n": 4081,
+          "corr": 0.0314,
+          "wr_top": 52.6,
+          "wr_bot": 48.8,
+          "spread_pp": 3.75
+        },
+        "rec_win_gap": {
+          "label": "Victorias en Últimos Partidos",
+          "n": 4080,
+          "corr": 0.0164,
+          "wr_top": 52.2,
+          "wr_bot": 49.0,
+          "spread_pp": 3.16
+        },
+        "sim_gap": {
+          "label": "Simulación a la Línea Exacta de Hoy",
+          "n": 4080,
+          "corr": 0.0172,
+          "wr_top": 52.3,
+          "wr_bot": 48.8,
+          "spread_pp": 3.46
+        },
+        "status_vs_line": {
+          "label": "Jerarquía Habitual vs Línea de Hoy (Anti-Inflación)",
+          "n": 3983,
+          "corr": 0.0005,
+          "wr_top": 50.8,
+          "wr_bot": 50.3,
+          "spread_pp": 0.45
+        },
+        "common_exig_gap": {
+          "label": "Jerarquía de Mercado en Rivales Comunes",
+          "n": 3187,
+          "corr": 0.0652,
+          "wr_top": 53.8,
+          "wr_bot": 47.7,
+          "spread_pp": 6.03
+        },
+        "common_gd_gap": {
+          "label": "Diferencia de Goles ante Rivales Comunes",
+          "n": 3349,
+          "corr": 0.0281,
+          "wr_top": 53.2,
+          "wr_bot": 48.8,
+          "spread_pp": 4.39
+        },
+        "own_cov_gap": {
+          "label": "Cobertura Bruta Propia Línea (Ingenuo)",
+          "n": 3939,
+          "corr": -0.0112,
+          "wr_top": 51.3,
+          "wr_bot": 50.9,
+          "spread_pp": 0.38
+        },
+        "res_gap": {
+          "label": "Margen Residual Bruto vs Propia Línea",
+          "n": 3983,
+          "corr": 0.0111,
+          "wr_top": 51.2,
+          "wr_bot": 49.3,
+          "spread_pp": 1.96
+        },
+        "gd_gap": {
+          "label": "Diferencial de Goles General (GF-GC)",
+          "n": 4080,
+          "corr": 0.0215,
+          "wr_top": 52.5,
+          "wr_bot": 48.8,
+          "spread_pp": 3.68
+        },
+        "win2_gap": {
+          "label": "Capacidad de Ganar por 2+ Goles",
+          "n": 4080,
+          "corr": 0.0251,
+          "wr_top": 53.4,
+          "wr_bot": 49.5,
+          "spread_pp": 3.9
+        },
+        "h2h_win": {
+          "label": "Ganador de Hándicap en H2H Directo",
+          "n": 3126,
+          "corr": -0.0081,
+          "wr_top": 52.2,
+          "wr_bot": 51.8,
+          "spread_pp": 0.38
+        }
+      },
+      "weights_5pt": {
+        "eff_win_gap": 0.72,
+        "sim_gap": 0.664,
+        "status_vs_line": 0.086,
+        "common_exig_gap": 1.158,
+        "common_gd_gap": 0.843,
+        "gd_gap": 0.707,
+        "win2_gap": 0.749,
+        "h2h_win": 0.073
+      },
+      "validated_rules": [
+        {
+          "id": "CT_HOME_DOG_INFLATED_LOW_WINS",
+          "kind": "CONTRA",
+          "side": "AWAY",
+          "title": "Trampa Local Inflado (Pocas Victorias + Subida de Exigencia)",
+          "desc": "El Local cubre mucho como perro pero gana <=34% de partidos y hoy el mercado le sube la exigencia (>=+0.5g).",
+          "n": 45,
+          "decided": 45,
+          "wins": 27,
+          "losses": 18,
+          "pushes": 0,
+          "wr": 60.0,
+          "lift_pp": 10.97,
+          "ev_unit": 0.2444,
+          "train_wr": 56.25,
+          "test_wr": 69.23,
+          "impact_pts": 1.46
+        },
+        {
+          "id": "CT_AWAY_FAV_NO_WIN_HABIT",
+          "kind": "CONTRA",
+          "side": "HOME",
+          "title": "Favorito Visitante sin Hábito de Victoria (Inflado)",
+          "desc": "El mercado hace favorito al Visitante fuera, pero gana <=30% y no supera en victorias al Local.",
+          "n": 687,
+          "decided": 687,
+          "wins": 379,
+          "losses": 308,
+          "pushes": 0,
+          "wr": 55.17,
+          "lift_pp": 4.2,
+          "ev_unit": 0.04,
+          "train_wr": 55.98,
+          "test_wr": 53.42,
+          "impact_pts": 0.56
+        },
+        {
+          "id": "DIR_COMMON_HIERARCHY_PRO_HOME",
+          "kind": "DIRECTA",
+          "side": "HOME",
+          "title": "Brecha de Jerarquía y Resultado en Rivales Comunes (Local)",
+          "desc": "Ante los mismos rivales, el mercado dio >=+0.5g más de rango al Local y además sacó mejor diferencia de goles.",
+          "n": 213,
+          "decided": 213,
+          "wins": 129,
+          "losses": 84,
+          "pushes": 0,
+          "wr": 60.56,
+          "lift_pp": 9.59,
+          "ev_unit": 0.1127,
+          "train_wr": 63.06,
+          "test_wr": 53.57,
+          "impact_pts": 1.28
+        },
+        {
+          "id": "DIR_UNDERVALUED_STATUS_AWAY",
+          "kind": "DIRECTA",
+          "side": "AWAY",
+          "title": "Visitante Infravalorado por Línea Actual vs Rango Habitual",
+          "desc": "La diferencia habitual de hándicap favorece al Visitante en >=+0.75g más de lo que pide hoy y gana más que el Local.",
+          "n": 85,
+          "decided": 85,
+          "wins": 50,
+          "losses": 35,
+          "pushes": 0,
+          "wr": 58.82,
+          "lift_pp": 9.79,
+          "ev_unit": 0.2118,
+          "train_wr": 58.93,
+          "test_wr": 58.62,
+          "impact_pts": 1.31
+        },
+        {
+          "id": "DIR_COMMON_HIERARCHY_PRO_AWAY",
+          "kind": "DIRECTA",
+          "side": "AWAY",
+          "title": "Brecha de Jerarquía y Resultado en Rivales Comunes (Visitante)",
+          "desc": "Ante los mismos rivales, el Visitante tuvo >=+0.5g más de respeto del mercado y mejor diferencia de goles.",
+          "n": 413,
+          "decided": 413,
+          "wins": 238,
+          "losses": 175,
+          "pushes": 0,
+          "wr": 57.63,
+          "lift_pp": 8.6,
+          "ev_unit": 0.1102,
+          "train_wr": 56.34,
+          "test_wr": 60.47,
+          "impact_pts": 1.15
+        }
+      ]
+    },
+    "AH_P15": {
+      "id": "AH_P15",
+      "bucket": "data_ah_1.5.json",
+      "label": "Local Fav Medio (-1.0 a -1.75)",
+      "sample_size": 6335,
+      "baseline": {
+        "home_cover_wr": 48.2,
+        "away_cover_wr": 51.8,
+        "push_pct": 11.02,
+        "home_ev": -0.0084,
+        "away_ev": 0.0084
+      },
+      "correlations": {
+        "eff_win_gap": {
+          "label": "Diferencial de Victorias (Tabla + Forma)",
+          "n": 3925,
+          "corr": 0.0399,
+          "wr_top": 51.3,
+          "wr_bot": 47.1,
+          "spread_pp": 4.2
+        },
+        "rec_win_gap": {
+          "label": "Victorias en Últimos Partidos",
+          "n": 3925,
+          "corr": 0.0097,
+          "wr_top": 49.7,
+          "wr_bot": 49.8,
+          "spread_pp": -0.08
+        },
+        "sim_gap": {
+          "label": "Simulación a la Línea Exacta de Hoy",
+          "n": 3892,
+          "corr": 0.013,
+          "wr_top": 49.0,
+          "wr_bot": 46.9,
+          "spread_pp": 2.16
+        },
+        "status_vs_line": {
+          "label": "Jerarquía Habitual vs Línea de Hoy (Anti-Inflación)",
+          "n": 3844,
+          "corr": 0.0206,
+          "wr_top": 50.5,
+          "wr_bot": 48.6,
+          "spread_pp": 1.95
+        },
+        "common_exig_gap": {
+          "label": "Jerarquía de Mercado en Rivales Comunes",
+          "n": 3043,
+          "corr": 0.001,
+          "wr_top": 49.2,
+          "wr_bot": 48.3,
+          "spread_pp": 0.89
+        },
+        "common_gd_gap": {
+          "label": "Diferencia de Goles ante Rivales Comunes",
+          "n": 3183,
+          "corr": 0.0205,
+          "wr_top": 49.7,
+          "wr_bot": 47.9,
+          "spread_pp": 1.79
+        },
+        "own_cov_gap": {
+          "label": "Cobertura Bruta Propia Línea (Ingenuo)",
+          "n": 3814,
+          "corr": 0.0087,
+          "wr_top": 48.5,
+          "wr_bot": 48.3,
+          "spread_pp": 0.24
+        },
+        "res_gap": {
+          "label": "Margen Residual Bruto vs Propia Línea",
+          "n": 3844,
+          "corr": 0.0192,
+          "wr_top": 51.4,
+          "wr_bot": 47.1,
+          "spread_pp": 4.29
+        },
+        "gd_gap": {
+          "label": "Diferencial de Goles General (GF-GC)",
+          "n": 3925,
+          "corr": 0.0314,
+          "wr_top": 50.8,
+          "wr_bot": 47.2,
+          "spread_pp": 3.52
+        },
+        "win2_gap": {
+          "label": "Capacidad de Ganar por 2+ Goles",
+          "n": 3925,
+          "corr": -0.0172,
+          "wr_top": 47.5,
+          "wr_bot": 48.9,
+          "spread_pp": -1.45
+        },
+        "h2h_win": {
+          "label": "Ganador de Hándicap en H2H Directo",
+          "n": 2955,
+          "corr": 0.0105,
+          "wr_top": 48.5,
+          "wr_bot": 48.3,
+          "spread_pp": 0.2
+        }
+      },
+      "weights_5pt": {
+        "eff_win_gap": 1.428,
+        "sim_gap": 0.734,
+        "status_vs_line": 0.663,
+        "common_exig_gap": 0.303,
+        "common_gd_gap": 0.608,
+        "gd_gap": 1.196,
+        "win2_gap": 0.0,
+        "h2h_win": 0.068
+      },
+      "validated_rules": [
+        {
+          "id": "CT_HOME_DOG_INFLATED_LOW_WINS",
+          "kind": "CONTRA",
+          "side": "AWAY",
+          "title": "Trampa Local Inflado (Pocas Victorias + Subida de Exigencia)",
+          "desc": "El Local cubre mucho como perro pero gana <=34% de partidos y hoy el mercado le sube la exigencia (>=+0.5g).",
+          "n": 85,
+          "decided": 75,
+          "wins": 43,
+          "losses": 32,
+          "pushes": 10,
+          "wr": 57.33,
+          "lift_pp": 5.53,
+          "ev_unit": 0.0882,
+          "train_wr": 54.39,
+          "test_wr": 66.67,
+          "impact_pts": 0.74
+        },
+        {
+          "id": "CT_AWAY_SUPERIOR_COMMON_AFTER_LOSS",
+          "kind": "CONTRA",
+          "side": "AWAY",
+          "title": "Rebote Visitante de Mayor Jerarquía tras Fallo Reciente",
+          "desc": "Visitante viene de perder o fallar AH, pero en Rivales Comunes / estatus habitual el mercado lo valora >=+0.5g por encima de lo que pide hoy.",
+          "n": 487,
+          "decided": 450,
+          "wins": 249,
+          "losses": 201,
+          "pushes": 37,
+          "wr": 55.33,
+          "lift_pp": 3.53,
+          "ev_unit": 0.0832,
+          "train_wr": 55.89,
+          "test_wr": 54.25,
+          "impact_pts": 0.5
+        },
+        {
+          "id": "DIR_UNDERVALUED_STATUS_HOME",
+          "kind": "DIRECTA",
+          "side": "HOME",
+          "title": "Local Infravalorado por Línea Actual vs Rango Habitual",
+          "desc": "La diferencia habitual de hándicap favorece al Local en >=+0.75g más de lo que pide la línea de hoy y gana más que el rival.",
+          "n": 329,
+          "decided": 280,
+          "wins": 152,
+          "losses": 128,
+          "pushes": 49,
+          "wr": 54.29,
+          "lift_pp": 6.09,
+          "ev_unit": 0.0866,
+          "train_wr": 54.89,
+          "test_wr": 53.12,
+          "impact_pts": 0.81
+        }
+      ]
+    },
+    "AH_M15": {
+      "id": "AH_M15",
+      "bucket": "data_minus_ah_1.5.json",
+      "label": "Visitante Fav Medio (+1.0 a +1.75)",
+      "sample_size": 2582,
+      "baseline": {
+        "home_cover_wr": 52.87,
+        "away_cover_wr": 47.13,
+        "push_pct": 10.26,
+        "home_ev": 0.0347,
+        "away_ev": -0.0347
+      },
+      "correlations": {
+        "eff_win_gap": {
+          "label": "Diferencial de Victorias (Tabla + Forma)",
+          "n": 1605,
+          "corr": 0.0171,
+          "wr_top": 53.5,
+          "wr_bot": 53.8,
+          "spread_pp": -0.37
+        },
+        "rec_win_gap": {
+          "label": "Victorias en Últimos Partidos",
+          "n": 1604,
+          "corr": -0.003,
+          "wr_top": 53.2,
+          "wr_bot": 54.3,
+          "spread_pp": -1.12
+        },
+        "sim_gap": {
+          "label": "Simulación a la Línea Exacta de Hoy",
+          "n": 1591,
+          "corr": 0.0062,
+          "wr_top": 55.1,
+          "wr_bot": 53.8,
+          "spread_pp": 1.32
+        },
+        "status_vs_line": {
+          "label": "Jerarquía Habitual vs Línea de Hoy (Anti-Inflación)",
+          "n": 1553,
+          "corr": -0.0007,
+          "wr_top": 55.1,
+          "wr_bot": 53.6,
+          "spread_pp": 1.55
+        },
+        "common_exig_gap": {
+          "label": "Jerarquía de Mercado en Rivales Comunes",
+          "n": 1201,
+          "corr": 0.0079,
+          "wr_top": 55.0,
+          "wr_bot": 52.8,
+          "spread_pp": 2.25
+        },
+        "common_gd_gap": {
+          "label": "Diferencia de Goles ante Rivales Comunes",
+          "n": 1258,
+          "corr": 0.0294,
+          "wr_top": 54.7,
+          "wr_bot": 51.6,
+          "spread_pp": 3.1
+        },
+        "own_cov_gap": {
+          "label": "Cobertura Bruta Propia Línea (Ingenuo)",
+          "n": 1544,
+          "corr": -0.0024,
+          "wr_top": 52.7,
+          "wr_bot": 53.9,
+          "spread_pp": -1.17
+        },
+        "res_gap": {
+          "label": "Margen Residual Bruto vs Propia Línea",
+          "n": 1553,
+          "corr": 0.0098,
+          "wr_top": 55.3,
+          "wr_bot": 52.8,
+          "spread_pp": 2.51
+        },
+        "gd_gap": {
+          "label": "Diferencial de Goles General (GF-GC)",
+          "n": 1604,
+          "corr": 0.0131,
+          "wr_top": 54.9,
+          "wr_bot": 50.7,
+          "spread_pp": 4.12
+        },
+        "win2_gap": {
+          "label": "Capacidad de Ganar por 2+ Goles",
+          "n": 1604,
+          "corr": 0.017,
+          "wr_top": 54.9,
+          "wr_bot": 52.2,
+          "spread_pp": 2.62
+        },
+        "h2h_win": {
+          "label": "Ganador de Hándicap en H2H Directo",
+          "n": 1187,
+          "corr": -0.0464,
+          "wr_top": 52.9,
+          "wr_bot": 53.2,
+          "spread_pp": -0.25
+        }
+      },
+      "weights_5pt": {
+        "eff_win_gap": 0.0,
+        "sim_gap": 0.441,
+        "status_vs_line": 0.518,
+        "common_exig_gap": 0.752,
+        "common_gd_gap": 1.036,
+        "gd_gap": 1.377,
+        "win2_gap": 0.876,
+        "h2h_win": 0.0
+      },
+      "validated_rules": [
+        {
+          "id": "CT_HEAVY_FAV_MINIMAL_WINS_TRAP_AWAY",
+          "kind": "CONTRA",
+          "side": "HOME",
+          "title": "Favorito Largo Visitante sin Pegada de 2+ Goles",
+          "desc": "Visitante favorito de -1.0 o más, pero gana por 2+ goles en <=20% y el Local rara vez pierde por 2+ (<=25%).",
+          "n": 551,
+          "decided": 479,
+          "wins": 271,
+          "losses": 208,
+          "pushes": 72,
+          "wr": 56.58,
+          "lift_pp": 3.71,
+          "ev_unit": 0.0889,
+          "train_wr": 56.33,
+          "test_wr": 57.14,
+          "impact_pts": 0.5
+        },
+        {
+          "id": "DIR_HOME_WIN_DOMINANCE_AND_SIM",
+          "kind": "DIRECTA",
+          "side": "HOME",
+          "title": "Dominio Real de Victorias + Simulación Hoy pro-Local",
+          "desc": "Local supera en >=+20% de victorias reales al Visitante y también lo supera >=+25% simulando la línea exacta de hoy.",
+          "n": 161,
+          "decided": 149,
+          "wins": 83,
+          "losses": 66,
+          "pushes": 12,
+          "wr": 55.7,
+          "lift_pp": 2.83,
+          "ev_unit": 0.1025,
+          "train_wr": 56.31,
+          "test_wr": 54.35,
+          "impact_pts": 0.5
+        }
+      ]
+    },
+    "AH_P20": {
+      "id": "AH_P20",
+      "bucket": "data_ah_2_plus.json",
+      "label": "Local Muy Favorito (-2.0 o más)",
+      "sample_size": 1772,
+      "baseline": {
+        "home_cover_wr": 47.75,
+        "away_cover_wr": 52.25,
+        "push_pct": 8.3,
+        "home_ev": -0.0313,
+        "away_ev": 0.0313
+      },
+      "correlations": {
+        "eff_win_gap": {
+          "label": "Diferencial de Victorias (Tabla + Forma)",
+          "n": 1126,
+          "corr": 0.0327,
+          "wr_top": 51.7,
+          "wr_bot": 49.1,
+          "spread_pp": 2.67
+        },
+        "rec_win_gap": {
+          "label": "Victorias en Últimos Partidos",
+          "n": 1126,
+          "corr": 0.0345,
+          "wr_top": 52.5,
+          "wr_bot": 48.5,
+          "spread_pp": 4.0
+        },
+        "sim_gap": {
+          "label": "Simulación a la Línea Exacta de Hoy",
+          "n": 1116,
+          "corr": 0.1083,
+          "wr_top": 56.7,
+          "wr_bot": 40.9,
+          "spread_pp": 15.86
+        },
+        "status_vs_line": {
+          "label": "Jerarquía Habitual vs Línea de Hoy (Anti-Inflación)",
+          "n": 1084,
+          "corr": 0.008,
+          "wr_top": 51.8,
+          "wr_bot": 47.9,
+          "spread_pp": 3.88
+        },
+        "common_exig_gap": {
+          "label": "Jerarquía de Mercado en Rivales Comunes",
+          "n": 801,
+          "corr": 0.0176,
+          "wr_top": 47.6,
+          "wr_bot": 46.8,
+          "spread_pp": 0.75
+        },
+        "common_gd_gap": {
+          "label": "Diferencia de Goles ante Rivales Comunes",
+          "n": 841,
+          "corr": 0.078,
+          "wr_top": 53.9,
+          "wr_bot": 43.2,
+          "spread_pp": 10.71
+        },
+        "own_cov_gap": {
+          "label": "Cobertura Bruta Propia Línea (Ingenuo)",
+          "n": 1071,
+          "corr": 0.096,
+          "wr_top": 53.5,
+          "wr_bot": 41.2,
+          "spread_pp": 12.32
+        },
+        "res_gap": {
+          "label": "Margen Residual Bruto vs Propia Línea",
+          "n": 1084,
+          "corr": 0.0895,
+          "wr_top": 56.0,
+          "wr_bot": 44.0,
+          "spread_pp": 11.91
+        },
+        "gd_gap": {
+          "label": "Diferencial de Goles General (GF-GC)",
+          "n": 1126,
+          "corr": 0.0471,
+          "wr_top": 54.9,
+          "wr_bot": 42.7,
+          "spread_pp": 12.27
+        },
+        "win2_gap": {
+          "label": "Capacidad de Ganar por 2+ Goles",
+          "n": 1126,
+          "corr": 0.0162,
+          "wr_top": 49.3,
+          "wr_bot": 45.9,
+          "spread_pp": 3.47
+        },
+        "h2h_win": {
+          "label": "Ganador de Hándicap en H2H Directo",
+          "n": 760,
+          "corr": 0.0073,
+          "wr_top": 48.6,
+          "wr_bot": 45.8,
+          "spread_pp": 2.77
+        }
+      },
+      "weights_5pt": {
+        "eff_win_gap": 0.255,
+        "sim_gap": 1.514,
+        "status_vs_line": 0.37,
+        "common_exig_gap": 0.072,
+        "common_gd_gap": 1.022,
+        "gd_gap": 1.171,
+        "win2_gap": 0.331,
+        "h2h_win": 0.264
+      },
+      "validated_rules": [
+        {
+          "id": "DIR_DISCOUNTED_FAV_AWAY_REPRICING",
+          "kind": "DIRECTA",
+          "side": "AWAY",
+          "title": "Línea Aliviada para Visitante Superior + H2H Favorable",
+          "desc": "El Visitante cubrió el último H2H directo y hoy el mercado no le infla la línea respecto al precedente.",
+          "n": 308,
+          "decided": 280,
+          "wins": 164,
+          "losses": 116,
+          "pushes": 28,
+          "wr": 58.57,
+          "lift_pp": 6.32,
+          "ev_unit": 0.151,
+          "train_wr": 58.56,
+          "test_wr": 58.59,
+          "impact_pts": 0.84
+        }
+      ]
+    },
+    "AH_M20": {
+      "id": "AH_M20",
+      "bucket": "data_minus_ah_2_plus.json",
+      "label": "Visitante Muy Favorito (+2.0 o más)",
+      "sample_size": 782,
+      "baseline": {
+        "home_cover_wr": 55.2,
+        "away_cover_wr": 44.8,
+        "push_pct": 8.95,
+        "home_ev": 0.085,
+        "away_ev": -0.085
+      },
+      "correlations": {
+        "eff_win_gap": {
+          "label": "Diferencial de Victorias (Tabla + Forma)",
+          "n": 495,
+          "corr": 0.0269,
+          "wr_top": 53.9,
+          "wr_bot": 57.6,
+          "spread_pp": -3.64
+        },
+        "rec_win_gap": {
+          "label": "Victorias en Últimos Partidos",
+          "n": 494,
+          "corr": -0.0277,
+          "wr_top": 53.0,
+          "wr_bot": 57.3,
+          "spread_pp": -4.27
+        },
+        "sim_gap": {
+          "label": "Simulación a la Línea Exacta de Hoy",
+          "n": 487,
+          "corr": 0.0868,
+          "wr_top": 63.6,
+          "wr_bot": 48.8,
+          "spread_pp": 14.81
+        },
+        "status_vs_line": {
+          "label": "Jerarquía Habitual vs Línea de Hoy (Anti-Inflación)",
+          "n": 462,
+          "corr": -0.0725,
+          "wr_top": 53.2,
+          "wr_bot": 59.7,
+          "spread_pp": -6.49
+        },
+        "common_exig_gap": {
+          "label": "Jerarquía de Mercado en Rivales Comunes",
+          "n": 330,
+          "corr": -0.1208,
+          "wr_top": 44.5,
+          "wr_bot": 60.9,
+          "spread_pp": -16.36
+        },
+        "common_gd_gap": {
+          "label": "Diferencia de Goles ante Rivales Comunes",
+          "n": 349,
+          "corr": 0.0527,
+          "wr_top": 57.8,
+          "wr_bot": 48.3,
+          "spread_pp": 9.48
+        },
+        "own_cov_gap": {
+          "label": "Cobertura Bruta Propia Línea (Ingenuo)",
+          "n": 451,
+          "corr": 0.0811,
+          "wr_top": 56.0,
+          "wr_bot": 48.7,
+          "spread_pp": 7.33
+        },
+        "res_gap": {
+          "label": "Margen Residual Bruto vs Propia Línea",
+          "n": 462,
+          "corr": 0.1313,
+          "wr_top": 61.7,
+          "wr_bot": 45.5,
+          "spread_pp": 16.23
+        },
+        "gd_gap": {
+          "label": "Diferencial de Goles General (GF-GC)",
+          "n": 494,
+          "corr": 0.0428,
+          "wr_top": 57.9,
+          "wr_bot": 53.7,
+          "spread_pp": 4.27
+        },
+        "win2_gap": {
+          "label": "Capacidad de Ganar por 2+ Goles",
+          "n": 494,
+          "corr": -0.0239,
+          "wr_top": 55.5,
+          "wr_bot": 59.8,
+          "spread_pp": -4.27
+        },
+        "h2h_win": {
+          "label": "Ganador de Hándicap en H2H Directo",
+          "n": 330,
+          "corr": -0.0491,
+          "wr_top": 47.3,
+          "wr_bot": 58.2,
+          "spread_pp": -10.91
+        }
+      },
+      "weights_5pt": {
+        "eff_win_gap": 0.0,
+        "sim_gap": 2.593,
+        "status_vs_line": 0.0,
+        "common_exig_gap": 0.0,
+        "common_gd_gap": 1.66,
+        "gd_gap": 0.748,
+        "win2_gap": 0.0,
+        "h2h_win": 0.0
+      },
+      "validated_rules": [
+        {
+          "id": "CT_HOME_HIDDEN_VOLUME_UNLUCKY",
+          "kind": "CONTRA",
+          "side": "HOME",
+          "title": "Volumen Oculto Local tras Empate/Derrota",
+          "desc": "El Local no ganó su último partido (E o P), pero dominó claramente el volumen (+6 tiros o +25 ataques peligrosos).",
+          "n": 54,
+          "decided": 48,
+          "wins": 29,
+          "losses": 19,
+          "pushes": 6,
+          "wr": 60.42,
+          "lift_pp": 5.22,
+          "ev_unit": 0.1759,
+          "train_wr": 60.61,
+          "test_wr": 60.0,
+          "impact_pts": 0.7
+        },
+        {
+          "id": "DIR_HOME_WIN_DOMINANCE_AND_SIM",
+          "kind": "DIRECTA",
+          "side": "HOME",
+          "title": "Dominio Real de Victorias + Simulación Hoy pro-Local",
+          "desc": "Local supera en >=+20% de victorias reales al Visitante y también lo supera >=+25% simulando la línea exacta de hoy.",
+          "n": 34,
+          "decided": 32,
+          "wins": 21,
+          "losses": 11,
+          "pushes": 2,
+          "wr": 65.62,
+          "lift_pp": 10.42,
+          "ev_unit": 0.2941,
+          "train_wr": 65.22,
+          "test_wr": 66.67,
+          "impact_pts": 1.39
+        }
+      ]
+    }
+  }
+}
