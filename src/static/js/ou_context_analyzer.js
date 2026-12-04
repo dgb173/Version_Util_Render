@@ -306,6 +306,168 @@
                 return;
             }
 
+            const readCrPairMatchMeta = (pairWrap, sideRole) => {
+                const isHomeSide = sideRole === 'home';
+                const tr = pairWrap.querySelector(`tr.mkt-cr-match-row[data-cr-side="${sideRole}"]`);
+                const btn = tr ? tr.querySelector('.pre-context-stats-btn, .fc-pc-stats-btn') : null;
+                const ds = btn ? btn.dataset : {};
+                return {
+                    matchId: String(ds.matchId || ds.mid || '').replace(/\D/g, ''),
+                    parentMatchId: String(ds.parentMatchId || pairWrap.getAttribute('data-parent-match-id') || '').replace(/\D/g, ''),
+                    rowHome: ds.rowHome || ds.home || '',
+                    rowAway: ds.rowAway || ds.away || '',
+                    date: ds.rowDate || ds.date || '',
+                    score: ds.rowScore || ds.score || pairWrap.getAttribute(isHomeSide ? 'data-left-score' : 'data-right-score') || '',
+                    ah: ds.rowAh || ds.ah || pairWrap.getAttribute(isHomeSide ? 'data-left-ah' : 'data-right-ah') || '',
+                    ou: ds.rowOu || ds.ou || pairWrap.getAttribute(isHomeSide ? 'data-left-ou' : 'data-right-ou') || '',
+                    homeRed: ds.rowHomeRed ?? ds.homeRed ?? '',
+                    awayRed: ds.rowAwayRed ?? ds.awayRed ?? '',
+                    teamName: pairWrap.getAttribute(isHomeSide ? 'data-home-name' : 'data-away-name') || (isHomeSide ? 'Local' : 'Visitante'),
+                    rivalName: pairWrap.getAttribute('data-rival-name') || '',
+                    teamIsHome: pairWrap.getAttribute(isHomeSide ? 'data-left-is-home' : 'data-right-is-home') === '1',
+                };
+            };
+
+            const syncCrCompareAllBtnState = (box) => {
+                if (!box) return;
+                const allBtn = box.querySelector('[data-mkt-cr-cmp-all]');
+                if (!allBtn) return;
+                const wraps = Array.from(box.querySelectorAll('.mkt-cr-pair-wrap'));
+                const allOpen = wraps.length > 0 && wraps.every(w => {
+                    const d = w.querySelector('[data-mkt-cr-cmp-drawer="1"]');
+                    return d && !d.hasAttribute('hidden');
+                });
+                allBtn.classList.toggle('is-active', allOpen);
+            };
+
+            const toggleCrPairStatsCompare = async (pairWrap, { forceOpen = false, forceReload = false } = {}) => {
+                if (!pairWrap) return;
+                const drawer = pairWrap.querySelector('[data-mkt-cr-cmp-drawer="1"]');
+                const pairBtn = pairWrap.querySelector('[data-mkt-cr-cmp-pair="1"]');
+                const box = pairWrap.closest('.mkt-cr-box');
+                if (!drawer) return;
+
+                const isCurrentlyOpen = !drawer.hasAttribute('hidden');
+                if (isCurrentlyOpen && !forceOpen && !forceReload) {
+                    drawer.setAttribute('hidden', '');
+                    if (pairBtn) pairBtn.classList.remove('is-active');
+                    syncCrCompareAllBtnState(box);
+                    return;
+                }
+
+                drawer.removeAttribute('hidden');
+                if (pairBtn) pairBtn.classList.add('is-active');
+                syncCrCompareAllBtnState(box);
+
+                if (drawer.dataset.loaded === '1' && !forceReload) {
+                    return;
+                }
+
+                const leftMeta = readCrPairMatchMeta(pairWrap, 'home');
+                const rightMeta = readCrPairMatchMeta(pairWrap, 'away');
+                const rivalName = pairWrap.getAttribute('data-rival-name') || '';
+                const r3Winner = pairWrap.getAttribute('data-r3-winner') || 'equal';
+
+                drawer.innerHTML = `<div class="mkt-cr-cmp-loading"><i class="fa-solid fa-spinner fa-spin me-1"></i>Cargando y comparando stats de ${escHtml(shortTeamName(leftMeta.teamName, 14))} y ${escHtml(shortTeamName(rightMeta.teamName, 14))} vs ${escHtml(rivalName)}...</div>`;
+
+                const settled = await Promise.allSettled([
+                    fetchCrMatchStatsCached(leftMeta, forceReload),
+                    fetchCrMatchStatsCached(rightMeta, forceReload),
+                ]);
+
+                if (!drawer.isConnected) return;
+
+                const leftRes = settled[0].status === 'fulfilled'
+                    ? { ok: true, data: settled[0].value }
+                    : { ok: false, error: settled[0].reason?.message || 'Error al cargar stats' };
+                const rightRes = settled[1].status === 'fulfilled'
+                    ? { ok: true, data: settled[1].value }
+                    : { ok: false, error: settled[1].reason?.message || 'Error al cargar stats' };
+
+                drawer.dataset.loaded = (leftRes.ok || rightRes.ok) ? '1' : '0';
+                drawer.innerHTML = renderCrStatsCompare3ColHtml(leftRes, rightRes, leftMeta, rightMeta, {
+                    rivalName,
+                    r3Winner,
+                });
+            };
+
+            const crCmpPairBtn = ev.target && typeof ev.target.closest === 'function'
+                ? ev.target.closest('[data-mkt-cr-cmp-pair]')
+                : null;
+            if (crCmpPairBtn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                toggleCrPairStatsCompare(crCmpPairBtn.closest('.mkt-cr-pair-wrap'));
+                return;
+            }
+
+            const crCmpCloseBtn = ev.target && typeof ev.target.closest === 'function'
+                ? ev.target.closest('[data-mkt-cr-cmp-close]')
+                : null;
+            if (crCmpCloseBtn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const wrap = crCmpCloseBtn.closest('.mkt-cr-pair-wrap');
+                const drawer = wrap ? wrap.querySelector('[data-mkt-cr-cmp-drawer="1"]') : null;
+                const pairBtn = wrap ? wrap.querySelector('[data-mkt-cr-cmp-pair="1"]') : null;
+                if (drawer) drawer.setAttribute('hidden', '');
+                if (pairBtn) pairBtn.classList.remove('is-active');
+                syncCrCompareAllBtnState(wrap ? wrap.closest('.mkt-cr-box') : null);
+                return;
+            }
+
+            const crCmpRetryBtn = ev.target && typeof ev.target.closest === 'function'
+                ? ev.target.closest('[data-mkt-cr-cmp-retry]')
+                : null;
+            if (crCmpRetryBtn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                toggleCrPairStatsCompare(crCmpRetryBtn.closest('.mkt-cr-pair-wrap'), { forceOpen: true, forceReload: true });
+                return;
+            }
+
+            const crCmpAllBtn = ev.target && typeof ev.target.closest === 'function'
+                ? ev.target.closest('[data-mkt-cr-cmp-all]')
+                : null;
+            if (crCmpAllBtn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const box = crCmpAllBtn.closest('.mkt-cr-box');
+                if (!box) return;
+                const body = box.querySelector('[data-mkt-cr-body="1"]');
+                if (body && body.hasAttribute('hidden')) {
+                    body.removeAttribute('hidden');
+                    const crToggle = box.querySelector('[data-mkt-cr-toggle]');
+                    if (crToggle) {
+                        crToggle.setAttribute('aria-expanded', 'true');
+                        crToggle.textContent = 'Ocultar ▴';
+                    }
+                }
+                const wraps = Array.from(box.querySelectorAll('.mkt-cr-pair-wrap'));
+                if (!wraps.length) return;
+                const allOpen = wraps.every(w => {
+                    const d = w.querySelector('[data-mkt-cr-cmp-drawer="1"]');
+                    return d && !d.hasAttribute('hidden');
+                });
+                if (allOpen) {
+                    wraps.forEach(w => {
+                        const d = w.querySelector('[data-mkt-cr-cmp-drawer="1"]');
+                        const b = w.querySelector('[data-mkt-cr-cmp-pair="1"]');
+                        if (d) d.setAttribute('hidden', '');
+                        if (b) b.classList.remove('is-active');
+                    });
+                } else {
+                    wraps.forEach(w => {
+                        const d = w.querySelector('[data-mkt-cr-cmp-drawer="1"]');
+                        if (d && d.hasAttribute('hidden')) {
+                            toggleCrPairStatsCompare(w, { forceOpen: true });
+                        }
+                    });
+                }
+                syncCrCompareAllBtnState(box);
+                return;
+            }
+
             const toggleBtn = ev.target && typeof ev.target.closest === 'function'
                 ? ev.target.closest('[data-mkt-detail-toggle]')
                 : null;
@@ -2814,6 +2976,374 @@
             </div>`).join('')}</div>`;
     }
 
+    async function fetchCrMatchStatsCached(meta, forceReload = false) {
+        const cache = global.__mktMatchStatsCache || (global.__mktMatchStatsCache = new Map());
+        const mid = String(meta?.matchId || '').replace(/\D/g, '');
+        const cKeyId = mid ? `id:${mid}` : '';
+        const cKeyMeta = `meta:${meta?.rowHome || ''}|${meta?.rowAway || ''}|${meta?.date || ''}|${meta?.score || ''}`;
+        if (!forceReload) {
+            const hit = (cKeyId && cache.get(cKeyId)) || cache.get(cKeyMeta);
+            if (hit) return hit;
+        }
+        const resp = await fetch('/api/match_stats', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                match_id: mid,
+                parent_match_id: String(meta?.parentMatchId || '').replace(/\D/g, ''),
+                row_date: meta?.date || '',
+                row_home: meta?.rowHome || '',
+                row_away: meta?.rowAway || '',
+                row_score: meta?.score || '',
+                row_ah: meta?.ah || '',
+                row_ou: meta?.ou || '',
+                row_home_red: meta?.homeRed ?? '',
+                row_away_red: meta?.awayRed ?? '',
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.error || 'No se pudieron descargar las estadísticas');
+        }
+        const finalId = String(data.match_id || mid || '').replace(/\D/g, '');
+        if (finalId) cache.set(`id:${finalId}`, data);
+        if (cKeyId) cache.set(cKeyId, data);
+        cache.set(cKeyMeta, data);
+        return data;
+    }
+
+    function parseCrMatchStatsForTeam(apiData, meta) {
+        const parseIntStat = (v) => {
+            if (v === undefined || v === null || v === '') return null;
+            const m = String(v).match(/(\d+)/);
+            return m ? parseInt(m[0], 10) : null;
+        };
+
+        const kTeam = normRivalKey(meta?.teamName || '');
+        const kRowHome = normRivalKey(meta?.rowHome || '');
+        const kRowAway = normRivalKey(meta?.rowAway || '');
+        let teamIsHome = Boolean(meta?.teamIsHome);
+        if (kTeam && kRowHome && kTeam === kRowHome) {
+            teamIsHome = true;
+        } else if (kTeam && kRowAway && kTeam === kRowAway) {
+            teamIsHome = false;
+        }
+
+        const rawPairs = {
+            shotsTarget: null,
+            shotsTotal: null,
+            dangerousAttacks: null,
+            totalAttacks: null,
+            corners: null,
+            possession: null,
+        };
+        let rawReds = null;
+
+        const statsList = Array.isArray(apiData?.stats) ? apiData.stats : [];
+        statsList.forEach(s => {
+            if (!s) return;
+            const name = String(s.name || s.label || s.stat_name || '').toLowerCase().trim();
+            const h = parseIntStat(s.home);
+            const a = parseIntStat(s.away);
+            if (h === null || a === null) return;
+
+            if ((name.includes('puerta') || name.includes('target') || name.includes('shots on goal')) && rawPairs.shotsTarget === null) {
+                rawPairs.shotsTarget = [h, a];
+            } else if ((name.includes('tiro') || name.includes('shot'))
+                && !name.includes('puerta') && !name.includes('target')
+                && !name.includes('off') && !name.includes('fuera')
+                && !name.includes('blocked') && !name.includes('bloque')
+                && rawPairs.shotsTotal === null) {
+                rawPairs.shotsTotal = [h, a];
+            } else if ((name.includes('peligros') || name.includes('dangerous')) && rawPairs.dangerousAttacks === null) {
+                rawPairs.dangerousAttacks = [h, a];
+            } else if ((name.includes('ataque') || name.includes('attack'))
+                && !name.includes('peligros') && !name.includes('dangerous')
+                && rawPairs.totalAttacks === null) {
+                rawPairs.totalAttacks = [h, a];
+            } else if ((name.includes('córner') || name.includes('corner') || name.includes('saque de esquina')) && rawPairs.corners === null) {
+                rawPairs.corners = [h, a];
+            } else if ((name.includes('posesi') || name.includes('possession')) && rawPairs.possession === null) {
+                rawPairs.possession = [h, a];
+            } else if ((s.is_red_card || name.includes('roja') || name.includes('red card') || name === 'rcard') && rawReds === null) {
+                rawReds = [h, a];
+            }
+        });
+
+        if (rawReds === null) {
+            const hr = parseIntStat(apiData?.home_red ?? meta?.homeRed);
+            const ar = parseIntStat(apiData?.away_red ?? meta?.awayRed);
+            if (hr !== null || ar !== null) {
+                rawReds = [hr ?? 0, ar ?? 0];
+            }
+        }
+
+        const orientPair = (pair) => {
+            if (!pair) return null;
+            const forVal = teamIsHome ? pair[0] : pair[1];
+            const agVal = teamIsHome ? pair[1] : pair[0];
+            return { forVal, agVal, net: forVal - agVal };
+        };
+
+        const metrics = {
+            shotsTarget: orientPair(rawPairs.shotsTarget),
+            shotsTotal: orientPair(rawPairs.shotsTotal),
+            dangerousAttacks: orientPair(rawPairs.dangerousAttacks),
+            totalAttacks: orientPair(rawPairs.totalAttacks),
+            corners: orientPair(rawPairs.corners),
+            possession: orientPair(rawPairs.possession),
+        };
+        const reds = rawReds
+            ? { forVal: teamIsHome ? rawReds[0] : rawReds[1], agVal: teamIsHome ? rawReds[1] : rawReds[0] }
+            : { forVal: 0, agVal: 0 };
+
+        const hasAny = Boolean(
+            metrics.shotsTarget || metrics.shotsTotal || metrics.dangerousAttacks
+            || metrics.totalAttacks || metrics.corners || metrics.possession
+        );
+
+        const ouLine = pickValidOu(apiData?.ou_line, meta?.ou || '');
+        const ahLine = pickValidAh(apiData?.ah_line, meta?.ah || '');
+        return { hasAny, teamIsHome, metrics, reds, ouLine, ahLine };
+    }
+
+    function renderCrMiniStatsCardHtml(parsed, meta, sideRole, errorMsg = '') {
+        const sideCls = sideRole === 'home' ? 'is-home' : 'is-away';
+        const sideLabel = sideRole === 'home' ? 'LOC' : 'VIS';
+        const teamShort = shortTeamName(meta?.teamName || '', 15);
+        const rivalShort = shortTeamName(meta?.rivalName || '', 15);
+        const venueChar = (parsed ? parsed.teamIsHome : meta?.teamIsHome) ? 'H' : 'V';
+        const venueCls = venueChar === 'H' ? 'is-h' : 'is-v';
+        const scoreDisp = meta?.score || '-';
+        const ouDisp = parsed?.ouLine || meta?.ou || '';
+        const ahDisp = parsed?.ahLine || meta?.ah || '';
+        const reds = parsed?.reds || { forVal: 0, agVal: 0 };
+        const hasRed = reds.forVal > 0 || reds.agVal > 0;
+        const redPillHtml = hasRed
+            ? `<span class="mkt-cr-mini-red" title="Tarjetas rojas (${teamShort} ${reds.forVal} - ${reds.agVal} ${rivalShort})">🟥 ${reds.forVal}:${reds.agVal}</span>`
+            : '';
+
+        const headerHtml = `
+            <div class="mkt-cr-mini-head">
+                <div class="mkt-cr-mini-title">
+                    <span class="mkt-cr-side-tag ${sideCls}">${sideLabel}</span>
+                    <strong class="mkt-cr-mini-tname">${escHtml(teamShort)}</strong>
+                    <span class="mkt-cr-vs">vs</span>
+                    <span class="mkt-cr-mini-rname">${escHtml(rivalShort)}</span>
+                </div>
+                <div class="mkt-cr-mini-badges">
+                    <span class="mkt-cr-venue-badge ${venueCls}">${venueChar}</span>
+                    <span class="mkt-cr-mini-score">${escHtml(scoreDisp)}</span>
+                    ${ahDisp ? `<span class="mkt-cr-mini-chip">AH ${escHtml(ahDisp)}</span>` : ''}
+                    ${ouDisp ? `<span class="mkt-cr-mini-chip is-ou">O/U ${escHtml(ouDisp)}</span>` : ''}
+                    ${redPillHtml}
+                </div>
+            </div>
+        `;
+
+        if (errorMsg || !parsed || !parsed.hasAny) {
+            return `
+                <div class="mkt-cr-mini-card ${sideCls}">
+                    ${headerHtml}
+                    <div class="mkt-cr-mini-empty">
+                        <span>${escHtml(errorMsg || 'Sin stats disponibles en NowGoal')}</span>
+                        <button type="button" class="mkt-cr-mini-retry-btn" data-mkt-cr-cmp-retry="1" title="Reintentar descargar estadísticas">🔄 Reintentar</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        const rowDefs = [
+            { key: 'shotsTarget', icon: '🎯', label: 'A Puerta', suffix: '' },
+            { key: 'shotsTotal', icon: '⚽', label: 'Tiros', suffix: '' },
+            { key: 'dangerousAttacks', icon: '⚡', label: 'At. Peligrosos', suffix: '' },
+            { key: 'totalAttacks', icon: '↗', label: 'Ataques', suffix: '' },
+            { key: 'corners', icon: '🚩', label: 'Córners', suffix: '' },
+            { key: 'possession', icon: '🕒', label: 'Posesión', suffix: '%' },
+        ];
+
+        const rowsHtml = rowDefs.map(def => {
+            const m = parsed.metrics[def.key];
+            if (!m) return '';
+            const total = m.forVal + m.agVal;
+            const forPct = total > 0 ? Math.round((m.forVal / total) * 100) : 50;
+            const agPct = total > 0 ? (100 - forPct) : 50;
+            const forCls = m.net > 0 ? 'is-win' : (m.net < 0 ? 'is-loss' : 'is-tie');
+            const agCls = m.net < 0 ? 'is-win' : (m.net > 0 ? 'is-loss' : 'is-tie');
+            const netCls = m.net > 0 ? 'is-pos' : (m.net < 0 ? 'is-neg' : 'is-zero');
+            const netTxt = m.net > 0 ? `+${m.net}` : `${m.net}`;
+            return `
+                <div class="mkt-cr-stat-row">
+                    <span class="mkt-cr-stat-lbl">${def.icon} ${def.label}</span>
+                    <div class="mkt-cr-stat-vals">
+                        <span class="mkt-cr-stat-num ${forCls}">${m.forVal}${def.suffix}</span>
+                        <div class="mkt-cr-stat-bar" title="${escHtml(teamShort)} ${m.forVal}${def.suffix} vs ${m.agVal}${def.suffix} ${escHtml(rivalShort)}">
+                            <span class="mkt-cr-bar-for ${sideCls}" style="width:${forPct}%"></span>
+                            <span class="mkt-cr-bar-ag" style="width:${agPct}%"></span>
+                        </div>
+                        <span class="mkt-cr-stat-num ${agCls}">${m.agVal}${def.suffix}</span>
+                        <span class="mkt-cr-stat-net ${netCls}" title="Balance neto (${teamShort} − ${rivalShort})">${netTxt}</span>
+                    </div>
+                </div>
+            `;
+        }).filter(Boolean).join('');
+
+        return `
+            <div class="mkt-cr-mini-card ${sideCls}">
+                ${headerHtml}
+                <div class="mkt-cr-stat-rows">${rowsHtml}</div>
+            </div>
+        `;
+    }
+
+    function renderCrStatsComparisonVerdictHtml(leftParsed, rightParsed, leftMeta, rightMeta, ctx = {}) {
+        const homeShort = shortTeamName(leftMeta?.teamName || 'Local', 14);
+        const awayShort = shortTeamName(rightMeta?.teamName || 'Visitante', 14);
+        const r3Winner = ctx.r3Winner || 'equal';
+
+        const leftOk = Boolean(leftParsed && leftParsed.hasAny);
+        const rightOk = Boolean(rightParsed && rightParsed.hasAny);
+
+        if (!leftOk || !rightOk) {
+            return `
+                <div class="mkt-cr-cmp-verdict-card is-eq">
+                    <span class="mkt-cr-cmp-vlabel">Quién mejora en Stats</span>
+                    <span class="mkt-cr-cmp-win-badge is-eq">● Faltan stats</span>
+                    <p class="mkt-cr-cmp-missing-note">
+                        ${!leftOk && !rightOk ? 'Ninguno de los dos partidos tiene estadísticas detalladas disponibles en NowGoal.' : `No hay estadísticas detalladas para ${escHtml(!leftOk ? homeShort : awayShort)}, por lo que no se puede comparar el balance métrica a métrica.`}
+                    </p>
+                </div>
+            `;
+        }
+
+        const cmpDefs = [
+            { key: 'shotsTarget', label: 'A Puerta', weight: 2.0, threshold: 1 },
+            { key: 'shotsTotal', label: 'Tiros', weight: 1.5, threshold: 2 },
+            { key: 'dangerousAttacks', label: 'At. Pelig.', weight: 1.5, threshold: 5 },
+            { key: 'totalAttacks', label: 'Ataques', weight: 0.75, threshold: 6 },
+            { key: 'corners', label: 'Córners', weight: 0.5, threshold: 2 },
+            { key: 'possession', label: 'Posesión', weight: 0.5, threshold: 5 },
+        ];
+
+        let homePts = 0;
+        let awayPts = 0;
+        let homeWins = 0;
+        let awayWins = 0;
+        let ties = 0;
+        const diffRowsHtml = [];
+
+        cmpDefs.forEach(def => {
+            const lM = leftParsed.metrics[def.key];
+            const rM = rightParsed.metrics[def.key];
+            if (!lM || !rM) return;
+
+            const netDiff = lM.net - rM.net;
+            let rowWinner = 'eq';
+            let pillTxt = '=';
+            if (Math.abs(netDiff) >= def.threshold) {
+                if (netDiff > 0) {
+                    homePts += def.weight;
+                    homeWins += 1;
+                    rowWinner = 'home';
+                    pillTxt = `+${netDiff} Loc`;
+                } else {
+                    awayPts += def.weight;
+                    awayWins += 1;
+                    rowWinner = 'away';
+                    pillTxt = `+${Math.abs(netDiff)} Vis`;
+                }
+            } else {
+                ties += 1;
+            }
+
+            const lNetStr = lM.net > 0 ? `+${lM.net}` : `${lM.net}`;
+            const rNetStr = rM.net > 0 ? `+${rM.net}` : `${rM.net}`;
+            diffRowsHtml.push(`
+                <div class="mkt-cr-cmp-diff-row">
+                    <span class="mkt-cr-cmp-dk">${def.label}</span>
+                    <span class="mkt-cr-cmp-dnets" title="Balance neto ${escHtml(homeShort)} (${lNetStr}) vs ${escHtml(awayShort)} (${rNetStr})">${lNetStr} vs ${rNetStr}</span>
+                    <span class="mkt-cr-cmp-dpill is-${rowWinner}">${pillTxt}</span>
+                </div>
+            `);
+        });
+
+        let statsWinner = 'equal';
+        let winBadgeCls = 'is-eq';
+        let winBadgeTxt = '● Stats parejos';
+        if (homePts - awayPts >= 1.25) {
+            statsWinner = 'home';
+            winBadgeCls = 'is-home';
+            winBadgeTxt = `▲ Mejora +${homeShort}`;
+        } else if (awayPts - homePts >= 1.25) {
+            statsWinner = 'away';
+            winBadgeCls = 'is-away';
+            winBadgeTxt = `▼ Mejora +${awayShort}`;
+        }
+
+        let cohCls = 'is-flat';
+        let cohTxt = '● Sin ventaja clara en stats';
+        if (statsWinner !== 'equal' && statsWinner === r3Winner) {
+            cohCls = 'is-confirm';
+            cohTxt = '✅ Confirma Regla de 3';
+        } else if (statsWinner !== 'equal' && r3Winner !== 'equal' && statsWinner !== r3Winner) {
+            cohCls = 'is-diverge';
+            cohTxt = '⚡ Divergencia (volumen oculto)';
+        } else if (statsWinner !== 'equal' && r3Winner === 'equal') {
+            cohCls = 'is-tiebreak';
+            cohTxt = '📌 Stats desempatan';
+        }
+
+        const redNotes = [];
+        if (leftParsed.reds.forVal > 0 || leftParsed.reds.agVal > 0) {
+            redNotes.push(`${homeShort} (${leftParsed.reds.forVal}:${leftParsed.reds.agVal})`);
+        }
+        if (rightParsed.reds.forVal > 0 || rightParsed.reds.agVal > 0) {
+            redNotes.push(`${awayShort} (${rightParsed.reds.forVal}:${rightParsed.reds.agVal})`);
+        }
+        const redWarnHtml = redNotes.length
+            ? `<div class="mkt-cr-cmp-red-warn">🟥 Roja registrada en ${escHtml(redNotes.join(' · '))}</div>`
+            : '';
+
+        return `
+            <div class="mkt-cr-cmp-verdict-card ${winBadgeCls}">
+                <div class="mkt-cr-cmp-vhead">
+                    <span class="mkt-cr-cmp-vlabel">Quién mejora en Stats</span>
+                    <span class="mkt-cr-cmp-score-tag" title="Métricas ganadas: ${escHtml(homeShort)} ${homeWins} · Empate ${ties} · ${escHtml(awayShort)} ${awayWins}">${homeWins}L · ${ties}= · ${awayWins}V</span>
+                </div>
+                <span class="mkt-cr-cmp-win-badge ${winBadgeCls}">${escHtml(winBadgeTxt)}</span>
+                <span class="mkt-cr-cmp-coh ${cohCls}">${cohTxt}</span>
+                ${redWarnHtml}
+                <div class="mkt-cr-cmp-diff-list">${diffRowsHtml.join('')}</div>
+            </div>
+        `;
+    }
+
+    function renderCrStatsCompare3ColHtml(leftRes, rightRes, leftMeta, rightMeta, ctx = {}) {
+        const leftParsed = leftRes?.ok ? parseCrMatchStatsForTeam(leftRes.data, leftMeta) : null;
+        const rightParsed = rightRes?.ok ? parseCrMatchStatsForTeam(rightRes.data, rightMeta) : null;
+
+        const col1Html = renderCrMiniStatsCardHtml(leftParsed, leftMeta, 'home', leftRes?.ok ? '' : (leftRes?.error || 'Error al cargar'));
+        const col2Html = renderCrMiniStatsCardHtml(rightParsed, rightMeta, 'away', rightRes?.ok ? '' : (rightRes?.error || 'Error al cargar'));
+        const col3Html = renderCrStatsComparisonVerdictHtml(leftParsed, rightParsed, leftMeta, rightMeta, ctx);
+
+        return `
+            <div class="mkt-cr-cmp-panel">
+                <div class="mkt-cr-cmp-bar">
+                    <span class="mkt-cr-cmp-bar-title">⚖️ Comparativa de Stats vs ${escHtml(ctx.rivalName || 'Rival común')}</span>
+                    <div class="mkt-cr-cmp-bar-actions">
+                        <button type="button" class="mkt-cr-cmp-icon-btn" data-mkt-cr-cmp-retry="1" title="Recargar estadísticas">🔄</button>
+                        <button type="button" class="mkt-cr-cmp-close-btn" data-mkt-cr-cmp-close="1" title="Cerrar comparativa">✕ Cerrar</button>
+                    </div>
+                </div>
+                <div class="mkt-cr-cmp-grid">
+                    ${col1Html}
+                    ${col2Html}
+                    ${col3Html}
+                </div>
+            </div>
+        `;
+    }
+
     function renderCompactCommonRivalsSectionHtml(commonAh, homeName, awayName, targetOuRaw = '', opts = {}) {
         if (!commonAh || !Array.isArray(commonAh.pairs) || !commonAh.pairs.length) {
             return '';
@@ -2941,7 +3471,7 @@
                     </tr>`;
 
             return `
-                <tr class="mkt-cr-match-row pre-context-result-${wdlCls}">
+                <tr class="mkt-cr-match-row pre-context-result-${wdlCls}" data-cr-side="${sideRole}">
                     <td class="mkt-cr-c-date" title="${escHtml(rowDate || shortDate)}">
                         <span class="mkt-cr-date-wrap">${vBadgeHtml}<span class="mkt-cr-date-txt">${escHtml(shortDate)}</span></span>
                     </td>
@@ -3003,40 +3533,44 @@
                 </thead>` : '';
 
             return `
-                <div class="mkt-cr-pair-card">
-                    <div class="mkt-cr-pair-left">
-                        <table class="mkt-cr-subtable">
-                            <colgroup>
-                                <col class="mkt-cr-col-date">
-                                <col class="mkt-cr-col-league">
-                                <col class="mkt-cr-col-team">
-                                <col class="mkt-cr-col-ou">
-                                <col class="mkt-cr-col-score">
-                                <col class="mkt-cr-col-ah">
-                                <col class="mkt-cr-col-stats">
-                                <col class="mkt-cr-col-col3">
-                                <col class="mkt-cr-col-mov">
-                            </colgroup>
-                            ${theadHtml}
-                            <tbody>
-                                ${buildMatchRowHtml(p.lRes, homeName, 'home', p.rival)}
-                                ${buildMatchRowHtml(p.rRes, awayName, 'away', p.rival)}
-                            </tbody>
-                        </table>
+                <div class="mkt-cr-pair-wrap" data-parent-match-id="${escHtml(opts.parentMatchId || '')}" data-home-name="${escHtml(homeName)}" data-away-name="${escHtml(awayName)}" data-rival-name="${escHtml(p.rival)}" data-r3-winner="${escHtml(p.winnerSide)}" data-left-is-home="${p.lRes.isHome ? '1' : '0'}" data-right-is-home="${p.rRes.isHome ? '1' : '0'}" data-left-score="${escHtml(p.lRes.score || '')}" data-right-score="${escHtml(p.rRes.score || '')}" data-left-ah="${escHtml(p.lRes.ahRaw || '')}" data-right-ah="${escHtml(p.rRes.ahRaw || '')}" data-left-ou="${escHtml(p.lRes.ouRaw || '')}" data-right-ou="${escHtml(p.rRes.ouRaw || '')}">
+                    <div class="mkt-cr-pair-card">
+                        <div class="mkt-cr-pair-left">
+                            <table class="mkt-cr-subtable">
+                                <colgroup>
+                                    <col class="mkt-cr-col-date">
+                                    <col class="mkt-cr-col-league">
+                                    <col class="mkt-cr-col-team">
+                                    <col class="mkt-cr-col-ou">
+                                    <col class="mkt-cr-col-score">
+                                    <col class="mkt-cr-col-ah">
+                                    <col class="mkt-cr-col-stats">
+                                    <col class="mkt-cr-col-col3">
+                                    <col class="mkt-cr-col-mov">
+                                </colgroup>
+                                ${theadHtml}
+                                <tbody>
+                                    ${buildMatchRowHtml(p.lRes, homeName, 'home', p.rival)}
+                                    ${buildMatchRowHtml(p.rRes, awayName, 'away', p.rival)}
+                                </tbody>
+                            </table>
+                        </div>
+                        <aside class="mkt-cr-pair-right ${vCls}" title="${escHtml(p.rival)}: ${escHtml(vTxt)} (${escHtml(p.reasonTxt)})">
+                            <div class="mkt-cr-benef-top">
+                                <span class="mkt-cr-benef-rival" title="${escHtml(p.rival)}">#${idx + 1} · ${escHtml(p.rival)}</span>
+                                <span class="mkt-cr-vflag ${vFlagCls}" title="${escHtml(vFlagTip)}">${vFlagTxt}</span>
+                            </div>
+                            <span class="mkt-cr-benef-label">Beneficiado</span>
+                            <span class="mkt-cr-benef-badge ${vCls}">${escHtml(vTxt)}</span>
+                            <span class="mkt-cr-benef-reason">${escHtml(p.reasonTxt)}</span>
+                            <div class="mkt-cr-benef-meta">
+                                ${adjSub}
+                                ${goalsFoot}
+                            </div>
+                            <button type="button" class="mkt-cr-cmp-pair-btn" data-mkt-cr-cmp-pair="1" title="Ver ficha reducida de stats lado a lado y quién mejora"><i class="fa-solid fa-scale-balanced me-1"></i>Comparar Stats</button>
+                        </aside>
                     </div>
-                    <aside class="mkt-cr-pair-right ${vCls}" title="${escHtml(p.rival)}: ${escHtml(vTxt)} (${escHtml(p.reasonTxt)})">
-                        <div class="mkt-cr-benef-top">
-                            <span class="mkt-cr-benef-rival" title="${escHtml(p.rival)}">#${idx + 1} · ${escHtml(p.rival)}</span>
-                            <span class="mkt-cr-vflag ${vFlagCls}" title="${escHtml(vFlagTip)}">${vFlagTxt}</span>
-                        </div>
-                        <span class="mkt-cr-benef-label">Beneficiado</span>
-                        <span class="mkt-cr-benef-badge ${vCls}">${escHtml(vTxt)}</span>
-                        <span class="mkt-cr-benef-reason">${escHtml(p.reasonTxt)}</span>
-                        <div class="mkt-cr-benef-meta">
-                            ${adjSub}
-                            ${goalsFoot}
-                        </div>
-                    </aside>
+                    <div class="mkt-cr-cmp-drawer" data-mkt-cr-cmp-drawer="1" hidden></div>
                 </div>
             `;
         }).join('');
@@ -3064,6 +3598,7 @@
                         <div class="mkt-cr-hpills">${headPills.join('')}</div>
                     </div>
                     <div class="mkt-cr-head-right">
+                        <button type="button" class="mkt-cr-cmp-all-btn" data-mkt-cr-cmp-all="1" title="Abrir comparativa de stats 3 columnas en todos los rivales comunes"><i class="fa-solid fa-scale-balanced me-1"></i>Comparar Stats</button>
                         <button type="button" class="mkt-cr-bulk-stats-btn" data-mkt-cr-bulk-stats="1" title="Desplegar o cerrar las Stats de todos los partidos de rivales comunes"><i class="fa-solid fa-chart-simple me-1"></i>Stats todos</button>
                         <button type="button" class="mkt-cr-toggle-btn" data-mkt-cr-toggle="1" aria-expanded="true">Ocultar ▴</button>
                     </div>
