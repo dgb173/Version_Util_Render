@@ -1685,7 +1685,8 @@
         if (typeof window === 'undefined' || !window.OuContextAnalyzer || typeof window.OuContextAnalyzer.renderMatchMarketBoardHtml !== 'function') {
             return '';
         }
-        const mapRow = (r, defaultHome) => ({
+        const targetAhStr = (t.ah && t.ah !== '-') ? String(t.ah) : '';
+        const mapRow = (r, defaultHome, sideRole) => ({
             score: r.score || '',
             ou: (r.ou && r.ou !== '-') ? r.ou : '',
             rival: r.rival || '',
@@ -1696,18 +1697,29 @@
             wdl: r.wdl || null,
             date: r.short_date || r.date || '',
             matchId: r.match_id || '',
+            leagueId: r.league_id || '',
+            rowHome: r.home_team || '',
+            rowAway: r.away_team || '',
+            rowHomeRed: r.home_red ?? '',
+            rowAwayRed: r.away_red ?? '',
+            rawDate: r.date || '',
+            rowRole: sideRole,
+            parentMatchId: t.match_id || '',
+            parentHome: t.home || '',
+            parentAway: t.away || '',
+            currentAh: targetAhStr,
         });
-        const leftList = (homeRows || []).map(r => mapRow(r, true));
-        const rightList = (awayRows || []).map(r => mapRow(r, false));
+        const leftList = (homeRows || []).map(r => mapRow(r, true, 'home'));
+        const rightList = (awayRows || []).map(r => mapRow(r, false, 'away'));
 
         const tablesData = state.data?.tables || {};
         const sameLeagueOnly = Boolean(state.filters && state.filters.sameLeagueOnly);
         const rawHomeAll = Array.isArray(tablesData.home_all) ? tablesData.home_all : (homeRows || []);
         const rawAwayAll = Array.isArray(tablesData.away_all) ? tablesData.away_all : (awayRows || []);
         const commonLeftRows = (sameLeagueOnly ? rawHomeAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawHomeAll)
-            .map(r => mapRow(r, true));
+            .map(r => mapRow(r, true, 'home'));
         const commonRightRows = (sameLeagueOnly ? rawAwayAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawAwayAll)
-            .map(r => mapRow(r, false));
+            .map(r => mapRow(r, false, 'away'));
 
         const h2h0 = Array.isArray(state.data?.h2h_history) && state.data.h2h_history.length ? state.data.h2h_history[0] : null;
         let h2hInfo = null;
@@ -1746,6 +1758,7 @@
             homeStandings,
             awayStandings,
             isNeutralVenue: Boolean(t.is_neutral_venue),
+            isFichaCompleta: true,
             commonLeftRows,
             commonRightRows,
         });

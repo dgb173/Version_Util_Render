@@ -276,6 +276,36 @@
                 return;
             }
 
+            const crBulkStatsBtn = ev.target && typeof ev.target.closest === 'function'
+                ? ev.target.closest('[data-mkt-cr-bulk-stats]')
+                : null;
+            if (crBulkStatsBtn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const box = crBulkStatsBtn.closest('.mkt-cr-box');
+                if (!box) return;
+                const body = box.querySelector('[data-mkt-cr-body="1"]');
+                if (body && body.hasAttribute('hidden')) {
+                    body.removeAttribute('hidden');
+                    const crToggle = box.querySelector('[data-mkt-cr-toggle]');
+                    if (crToggle) {
+                        crToggle.setAttribute('aria-expanded', 'true');
+                        crToggle.textContent = 'Ocultar ▴';
+                    }
+                }
+                const btns = Array.from(box.querySelectorAll('.mkt-cr-match-row .pre-context-stats-btn, .mkt-cr-match-row .fc-pc-stats-btn'));
+                if (!btns.length) return;
+                const allActive = btns.every(b => b.classList.contains('is-active'));
+                btns.forEach(b => {
+                    const isActive = b.classList.contains('is-active');
+                    if (allActive ? isActive : !isActive) {
+                        b.click();
+                    }
+                });
+                crBulkStatsBtn.classList.toggle('is-active', !allActive);
+                return;
+            }
+
             const toggleBtn = ev.target && typeof ev.target.closest === 'function'
                 ? ev.target.closest('[data-mkt-detail-toggle]')
                 : null;
@@ -1333,6 +1363,19 @@
                 shortDate: formatShortDateStr(dateStr),
                 dateMs,
                 matchId: String(row?.matchId || '').replace(/\D/g, ''),
+                leagueId: String(row?.leagueId || '').trim(),
+                parentMatchId: String(row?.parentMatchId || '').replace(/\D/g, ''),
+                rowHome: String(row?.rowHome || '').trim(),
+                rowAway: String(row?.rowAway || '').trim(),
+                rowHomeId: String(row?.rowHomeId || '').trim(),
+                rowAwayId: String(row?.rowAwayId || '').trim(),
+                rowHomeRed: row?.rowHomeRed ?? '',
+                rowAwayRed: row?.rowAwayRed ?? '',
+                rowRole: String(row?.rowRole || '').trim(),
+                parentHome: String(row?.parentHome || '').trim(),
+                parentAway: String(row?.parentAway || '').trim(),
+                currentAh: String(row?.currentAh || '').trim(),
+                rawDate: String(row?.rawDate || row?.date || '').trim(),
             };
         };
 
@@ -2771,10 +2814,17 @@
             </div>`).join('')}</div>`;
     }
 
-    function renderCompactCommonRivalsSectionHtml(commonAh, homeName, awayName, targetOuRaw = '') {
+    function renderCompactCommonRivalsSectionHtml(commonAh, homeName, awayName, targetOuRaw = '', opts = {}) {
         if (!commonAh || !Array.isArray(commonAh.pairs) || !commonAh.pairs.length) {
             return '';
         }
+        const isFicha = Boolean(
+            opts.isFichaCompleta
+            || (typeof global.loadPreContextRowMatchStats !== 'function'
+                && typeof global.document !== 'undefined'
+                && global.document.querySelector('.fc-pc-table'))
+        );
+        const isNeutralVenue = Boolean(opts.isNeutralVenue);
         const homeShort = shortTeamName(homeName, 14);
         const awayShort = shortTeamName(awayName, 14);
         const targetOuNum = parseOuNum(targetOuRaw);
@@ -2799,46 +2849,126 @@
             });
         });
 
-        const renderTeamInline = (res, teamName) => {
-            if (!res) return '<span class="mkt-cr-empty">—</span>';
-            const vCls = res.isHome ? 'is-h' : 'is-v';
-            const vChar = res.isHome ? 'H' : 'V';
-            const vTip = res.isHome ? `${teamName} jugó en Casa` : `${teamName} jugó Fuera`;
-            const dateDisp = res.shortDate ? res.shortDate.slice(0, 5) : '';
-            const wdlCls = res.wdl === 'W' ? 'is-W' : (res.wdl === 'L' ? 'is-L' : 'is-D');
+        const buildMatchRowHtml = (res, teamName, sideRole, rivalName) => {
+            if (!res) return '';
+            const rowHome = res.rowHome || (res.isHome ? teamName : rivalName);
+            const rowAway = res.rowAway || (res.isHome ? rivalName : teamName);
+            const rowDate = res.rawDate || res.date || '';
+            const shortDate = res.shortDate || formatShortDateStr(rowDate) || rowDate || '-';
+            const pMid = res.parentMatchId || opts.parentMatchId || '';
+            const pHome = res.parentHome || homeName;
+            const pAway = res.parentAway || awayName;
+            const cAh = res.currentAh || opts.targetAhRaw || '';
+            const slotPref = sideRole === 'home' ? 'A' : 'B';
+            const effOu = res.ouRaw || '';
 
-            let ouHtml = '';
-            if (res.ouRaw) {
+            const wdlCls = res.wdl === 'W' ? 'W' : (res.wdl === 'L' ? 'L' : 'D');
+            const vBadgeHtml = isNeutralVenue ? '' : (res.isHome
+                ? '<span class="mkt-cr-venue-badge is-h" title="Jugó en Casa (Local)">H</span>'
+                : '<span class="mkt-cr-venue-badge is-v" title="Jugó Fuera (Visitante)">V</span>');
+
+            const sideTagHtml = sideRole === 'home'
+                ? '<span class="mkt-cr-side-tag is-home">LOC</span>'
+                : '<span class="mkt-cr-side-tag is-away">VIS</span>';
+
+            let ouCellCls = 'is-push';
+            let ouCellHtml = '<span class="mkt-cr-ou-empty">-</span>';
+            if (effOu) {
                 const ouEv = res.ouEv || {};
-                const ouCls = ouEv.code === 'OVER' ? 'is-over' : (ouEv.code === 'UNDER' ? 'is-under' : 'is-push');
+                ouCellCls = ouEv.code === 'OVER' ? 'is-over' : (ouEv.code === 'UNDER' ? 'is-under' : 'is-push');
                 const ouMark = ouEv.code === 'OVER' ? '↑' : (ouEv.code === 'UNDER' ? '↓' : (ouEv.code === 'PUSH' ? '=' : ''));
-                ouHtml = `<span class="mkt-cr-ou ${ouCls}" title="O/U ${escHtml(res.ouRaw)} (${res.totalGoals}g)">${escHtml(res.ouRaw)}${ouMark}</span>`;
+                ouCellHtml = `<span class="mkt-cr-ou-pill ${ouCellCls}" title="O/U ${escHtml(effOu)} (${res.totalGoals}g)">${escHtml(effOu)}${ouMark ? ` ${ouMark}` : ''}</span>`;
             }
 
-            let ahHtml = '';
+            let ahCellHtml = '<span class="text-muted">-</span>';
             if (res.ahRaw) {
                 const ahEv = res.ahEv || {};
-                const ahCls = ahEv.valid ? (ahEv.isCover ? 'is-cover' : (ahEv.isPush ? 'is-push' : 'is-nocover')) : 'is-push';
-                const ahMark = ahEv.valid ? (ahEv.isCover ? '✓' : (ahEv.isPush ? '=' : '✕')) : '';
+                const ahCls = ahEv.valid ? (ahEv.isCover ? 'is-cover' : (ahEv.isPush ? 'is-push' : 'is-fail')) : 'is-push';
+                const ahMark = ahEv.valid ? (ahEv.isCover ? ' ✓' : (ahEv.isPush ? ' =' : ' ✕')) : '';
                 const ahTitle = ahEv.valid ? `AH ${res.ahRaw} (margen ${fmtSigned(ahEv.margin)}g)` : `AH ${res.ahRaw}`;
-                ahHtml = `<span class="mkt-cr-ah ${ahCls}" title="${escHtml(ahTitle)}">${escHtml(res.ahRaw)}${ahMark}</span>`;
+                ahCellHtml = `<span class="ctx-ah-chip ${ahCls}" title="${escHtml(ahTitle)}">${escHtml(res.ahRaw)}${ahMark}</span>`;
             }
 
-            const fullTip = `${res.date || '-'} · ${teamName} (${vChar}) vs ${res.rival} · ${res.score}${res.ahRaw ? ` · AH ${res.ahRaw}` : ''}${res.ouRaw ? ` · O/U ${res.ouRaw}` : ''}`;
+            const fcAttrs = [
+                `data-mid="${escHtml(res.matchId || '')}"`,
+                `data-home="${escHtml(rowHome)}"`,
+                `data-away="${escHtml(rowAway)}"`,
+                `data-date="${escHtml(rowDate)}"`,
+                `data-score="${escHtml(res.score || '')}"`,
+                `data-ah="${escHtml(res.ahRaw || '')}"`,
+                `data-ou="${escHtml(effOu)}"`,
+                `data-league="${escHtml(res.leagueId || '')}"`,
+                `data-home-red="${escHtml(res.rowHomeRed ?? '')}"`,
+                `data-away-red="${escHtml(res.rowAwayRed ?? '')}"`,
+                `data-role="${escHtml(sideRole)}"`,
+                `data-slot="${slotPref}"`,
+            ].join(' ');
+
+            const bothBtnHtml = isFicha
+                ? `<button type="button" class="fc-pc-both-btn mkt-cr-both-btn" data-fc-row-action="both" ${fcAttrs} title="Desplegar Stats + Col3 + Mov. de este partido"><i class="fa-solid fa-bolt"></i></button>`
+                : `<button type="button" class="pre-context-both-btn mkt-cr-both-btn" onclick="togglePreContextRowBoth(this, event)" title="Desplegar Stats + Col3 + Mov. debajo"><i class="fa-solid fa-bolt"></i></button>`;
+
+            const statsBtnHtml = isFicha
+                ? `<button type="button" class="fc-pc-stats-btn" data-fc-row-action="stats" ${fcAttrs} title="Ver Ataques peligrosos y estadísticas"><i class="fa-solid fa-chart-simple me-1"></i>Stats</button>`
+                : `<button type="button" class="pre-context-stats-btn" data-match-id="${escHtml(res.matchId || '')}" data-parent-match-id="${escHtml(pMid)}" data-row-home="${escHtml(rowHome)}" data-row-away="${escHtml(rowAway)}" data-row-score="${escHtml(res.score || '')}" data-row-date="${escHtml(rowDate)}" data-row-ah="${escHtml(res.ahRaw || '')}" data-row-ou="${escHtml(effOu)}" data-row-home-red="${escHtml(res.rowHomeRed ?? '')}" data-row-away-red="${escHtml(res.rowAwayRed ?? '')}" data-league-id="${escHtml(res.leagueId || '')}" onclick="loadPreContextRowMatchStats(this, event)" title="Ver Ataques peligrosos, Tiros y Córners"><i class="fa-solid fa-chart-simple me-1"></i>Stats</button>`;
+
+            const col3BtnHtml = isFicha
+                ? `<button type="button" class="fc-pc-col3-btn" data-fc-row-action="col3" ${fcAttrs} title="Ver ficha H2H Col3 debajo"><i class="fa-regular fa-eye me-1"></i>Col3</button>`
+                : `<button type="button" class="pre-context-col3-btn" data-match-id="${escHtml(res.matchId || '')}" data-parent-match-id="${escHtml(pMid)}" data-parent-home="${escHtml(pHome)}" data-parent-away="${escHtml(pAway)}" data-current-ah="${escHtml(cAh)}" data-row-role="${escHtml(res.rowRole || sideRole)}" data-row-date="${escHtml(rowDate)}" data-row-home="${escHtml(rowHome)}" data-row-away="${escHtml(rowAway)}" data-row-home-id="${escHtml(res.rowHomeId || '')}" data-row-away-id="${escHtml(res.rowAwayId || '')}" data-row-score="${escHtml(res.score || '')}" data-row-ah="${escHtml(res.ahRaw || '')}" data-row-ou="${escHtml(effOu)}" onclick="loadPreContextRowCol3(this, event)" title="Ver ficha H2H Col3 debajo"><i class="fa-regular fa-eye me-1"></i>Col3</button>`;
+
+            const movBtnHtml = isFicha
+                ? `<button type="button" class="fc-pc-mov-btn" data-fc-row-action="mov" ${fcAttrs} title="Ver Movimiento H2H histórico debajo"><i class="fa-solid fa-chart-line me-1"></i>Mov.</button>`
+                : `<button type="button" class="pre-context-mov-btn" data-match-id="${escHtml(res.matchId || '')}" data-parent-match-id="${escHtml(pMid)}" data-current-ah="${escHtml(cAh)}" data-row-date="${escHtml(rowDate)}" data-row-home="${escHtml(rowHome)}" data-row-away="${escHtml(rowAway)}" data-row-score="${escHtml(res.score || '')}" data-row-ah="${escHtml(res.ahRaw || '')}" data-row-ou="${escHtml(effOu)}" onclick="loadPreContextRowMovHistorico(this, event)" title="Ver H2H histórico directo debajo"><i class="fa-solid fa-chart-line me-1"></i>Mov.</button>`;
+
+            const detailRowHtml = isFicha
+                ? `<tr class="fc-pc-detail-row" data-row-side="${sideRole}" style="display:none;">
+                        <td colspan="9" class="fc-pc-detail-cell">
+                            <div class="fc-pc-detail-container">
+                                <div class="fc-pc-detail-slot match-stats-slot" style="display:none;"></div>
+                                <div class="fc-pc-detail-slot col3-slot" style="display:none;"></div>
+                                <div class="fc-pc-detail-slot mov-slot" style="display:none;"></div>
+                            </div>
+                        </td>
+                    </tr>`
+                : `<tr class="pre-context-detail-row" style="display:none;" hidden>
+                        <td colspan="9" class="pre-context-detail-cell">
+                            <div class="pre-context-detail-container">
+                                <div class="pre-context-detail-slot match-stats-slot" style="display:none;" onclick="closeDetailSlot(this, event)" title="Clic para cerrar / ocultar esta ficha"></div>
+                                <div class="pre-context-detail-slot col3-slot" style="display:none;" onclick="closeDetailSlot(this, event)" title="Clic para cerrar / ocultar esta ficha"></div>
+                                <div class="pre-context-detail-slot mov-slot" style="display:none;" onclick="closeDetailSlot(this, event)" title="Clic para cerrar / ocultar esta ficha"></div>
+                            </div>
+                        </td>
+                    </tr>`;
+
             return `
-                <div class="mkt-cr-inline" title="${escHtml(fullTip)}">
-                    <span class="mkt-cr-venue ${vCls}" title="${escHtml(vTip)}">${vChar}</span>
-                    ${dateDisp ? `<span class="mkt-cr-date">${escHtml(dateDisp)}</span>` : ''}
-                    <span class="mkt-cr-score ${wdlCls}">${escHtml(res.score)}</span>
-                    ${ouHtml}
-                    ${ahHtml}
-                </div>
+                <tr class="mkt-cr-match-row pre-context-result-${wdlCls}">
+                    <td class="mkt-cr-c-date" title="${escHtml(rowDate || shortDate)}">
+                        <span class="mkt-cr-date-wrap">${vBadgeHtml}<span class="mkt-cr-date-txt">${escHtml(shortDate)}</span></span>
+                    </td>
+                    <td class="mkt-cr-c-league">${escHtml(res.leagueId || '-')}</td>
+                    <td class="mkt-cr-c-team" title="${escHtml(teamName)} vs ${escHtml(rivalName)}">
+                        <div class="mkt-cr-team-line">
+                            ${sideTagHtml}
+                            <span class="mkt-cr-team-name">${escHtml(shortTeamName(teamName, 16))}</span>
+                            <span class="mkt-cr-vs">vs</span>
+                            <span class="mkt-cr-rival-inline">${escHtml(shortTeamName(rivalName, 18))}</span>
+                            ${bothBtnHtml}
+                        </div>
+                    </td>
+                    <td class="mkt-cr-c-ou ${ouCellCls}">${ouCellHtml}</td>
+                    <td class="mkt-cr-c-score is-${wdlCls}">${escHtml(res.score || '-')}</td>
+                    <td class="mkt-cr-c-ah">${ahCellHtml}</td>
+                    <td class="mkt-cr-c-stats">${statsBtnHtml}</td>
+                    <td class="mkt-cr-c-col3">${col3BtnHtml}</td>
+                    <td class="mkt-cr-c-mov">${movBtnHtml}</td>
+                </tr>
+                ${detailRowHtml}
             `;
         };
 
-        const rowsHtml = commonAh.pairs.map((p, idx) => {
+        const pairCardsHtml = commonAh.pairs.map((p, idx) => {
             let vCls = 'is-eq';
-            let vTxt = '● Igual';
+            let vTxt = '● Igualado';
             if (p.winnerSide === 'home') {
                 vCls = 'is-home';
                 vTxt = `▲ +${homeShort}`;
@@ -2850,29 +2980,64 @@
             const vFlagTxt = p.sameVenue ? (p.lRes.isHome ? 'H=H' : 'V=V') : 'H≠V';
             const vFlagTip = p.sameVenue ? 'Misma sede (comparación directa pura)' : 'Sede distinta (línea ajustada por factor campo)';
 
-            let ouMini = '';
-            if (p.lRes.totalGoals !== undefined && p.rRes.totalGoals !== undefined) {
-                ouMini = `<span class="mkt-cr-ou-mini" title="Goles totales frente a ${escHtml(p.rival)}">${p.lRes.totalGoals}g/${p.rRes.totalGoals}g</span>`;
-            }
-            const r3Tip = `${p.rival}: ${vTxt} (${p.reasonTxt})${p.resDiff !== null ? ` · Residual Δ ${fmtSigned(p.resDiff)}g` : ''}${p.adjExigDiff !== null ? ` · Rango aj. Δ ${fmtSigned(p.adjExigDiff)}g` : ''}`;
+            const adjSub = p.adjExigDiff !== null
+                ? `<span class="mkt-cr-benef-sub">ΔAH aj. ${escHtml(fmtSigned(p.adjExigDiff))}g</span>`
+                : '';
+            const goalsFoot = (p.lRes.totalGoals !== undefined && p.rRes.totalGoals !== undefined)
+                ? `<span class="mkt-cr-benef-goals" title="Goles totales frente a ${escHtml(p.rival)}">⚽ ${p.lRes.totalGoals}g / ${p.rRes.totalGoals}g</span>`
+                : '';
+
+            const theadHtml = idx === 0 ? `
+                <thead>
+                    <tr>
+                        <th class="mkt-cr-c-date">Fecha</th>
+                        <th class="mkt-cr-c-league">Liga</th>
+                        <th class="mkt-cr-c-team">Equipo vs Rival</th>
+                        <th class="mkt-cr-c-ou">O/U</th>
+                        <th class="mkt-cr-c-score">Res</th>
+                        <th class="mkt-cr-c-ah">AH</th>
+                        <th class="mkt-cr-c-stats">Stats</th>
+                        <th class="mkt-cr-c-col3">H2H Col3</th>
+                        <th class="mkt-cr-c-mov">Mov. Histórico</th>
+                    </tr>
+                </thead>` : '';
 
             return `
-                <tr>
-                    <td class="mkt-cr-td-rival" title="${escHtml(p.rival)}">
-                        <span class="mkt-cr-idx">${idx + 1}.</span>
-                        <span class="mkt-cr-rname">${escHtml(p.rival)}</span>
-                    </td>
-                    <td class="mkt-cr-td-team">${renderTeamInline(p.lRes, homeName)}</td>
-                    <td class="mkt-cr-td-team">${renderTeamInline(p.rRes, awayName)}</td>
-                    <td class="mkt-cr-td-r3" title="${escHtml(r3Tip)}">
-                        <div class="mkt-cr-r3-wrap">
-                            <span class="mkt-cr-verdict ${vCls}">${escHtml(vTxt)}</span>
-                            <span class="mkt-cr-reason">${escHtml(p.reasonTxt)}</span>
+                <div class="mkt-cr-pair-card">
+                    <div class="mkt-cr-pair-left">
+                        <table class="mkt-cr-subtable">
+                            <colgroup>
+                                <col class="mkt-cr-col-date">
+                                <col class="mkt-cr-col-league">
+                                <col class="mkt-cr-col-team">
+                                <col class="mkt-cr-col-ou">
+                                <col class="mkt-cr-col-score">
+                                <col class="mkt-cr-col-ah">
+                                <col class="mkt-cr-col-stats">
+                                <col class="mkt-cr-col-col3">
+                                <col class="mkt-cr-col-mov">
+                            </colgroup>
+                            ${theadHtml}
+                            <tbody>
+                                ${buildMatchRowHtml(p.lRes, homeName, 'home', p.rival)}
+                                ${buildMatchRowHtml(p.rRes, awayName, 'away', p.rival)}
+                            </tbody>
+                        </table>
+                    </div>
+                    <aside class="mkt-cr-pair-right ${vCls}" title="${escHtml(p.rival)}: ${escHtml(vTxt)} (${escHtml(p.reasonTxt)})">
+                        <div class="mkt-cr-benef-top">
+                            <span class="mkt-cr-benef-rival" title="${escHtml(p.rival)}">#${idx + 1} · ${escHtml(p.rival)}</span>
                             <span class="mkt-cr-vflag ${vFlagCls}" title="${escHtml(vFlagTip)}">${vFlagTxt}</span>
-                            ${ouMini}
                         </div>
-                    </td>
-                </tr>
+                        <span class="mkt-cr-benef-label">Beneficiado</span>
+                        <span class="mkt-cr-benef-badge ${vCls}">${escHtml(vTxt)}</span>
+                        <span class="mkt-cr-benef-reason">${escHtml(p.reasonTxt)}</span>
+                        <div class="mkt-cr-benef-meta">
+                            ${adjSub}
+                            ${goalsFoot}
+                        </div>
+                    </aside>
+                </div>
             `;
         }).join('');
 
@@ -2895,24 +3060,16 @@
                     <div class="mkt-cr-head-left">
                         <span class="mkt-cr-title">🤝 Rivales comunes · Regla de 3</span>
                         <span class="mkt-cr-count">${commonAh.count}</span>
+                        <span class="mkt-cr-head-sub">Beneficiado al lado:</span>
+                        <div class="mkt-cr-hpills">${headPills.join('')}</div>
                     </div>
                     <div class="mkt-cr-head-right">
-                        <div class="mkt-cr-hpills">${headPills.join('')}</div>
+                        <button type="button" class="mkt-cr-bulk-stats-btn" data-mkt-cr-bulk-stats="1" title="Desplegar o cerrar las Stats de todos los partidos de rivales comunes"><i class="fa-solid fa-chart-simple me-1"></i>Stats todos</button>
                         <button type="button" class="mkt-cr-toggle-btn" data-mkt-cr-toggle="1" aria-expanded="true">Ocultar ▴</button>
                     </div>
                 </div>
                 <div class="mkt-cr-body" data-mkt-cr-body="1">
-                    <table class="mkt-cr-table">
-                        <thead>
-                            <tr>
-                                <th class="mkt-cr-th-rival">Rival común</th>
-                                <th class="mkt-cr-th-home">${escHtml(homeShort)} <small>(${commonAh.leftCover}/${commonAh.leftValid} AH)</small></th>
-                                <th class="mkt-cr-th-away">${escHtml(awayShort)} <small>(${commonAh.rightCover}/${commonAh.rightValid} AH)</small></th>
-                                <th class="mkt-cr-th-r3">Regla de 3</th>
-                            </tr>
-                        </thead>
-                        <tbody>${rowsHtml}</tbody>
-                    </table>
+                    ${pairCardsHtml}
                 </div>
             </div>
         `;
@@ -3072,7 +3229,12 @@
             ? `<span class="mkt-mini-pill ${hasContraRule ? 'is-contra-mini' : 'is-direct-mini'}" title="${escHtml(triggeredRules.map(r => r.title).join(' | '))}">${hasContraRule ? '⚡' : '🎯'} ${triggeredRules.length} ${triggeredRules.length === 1 ? 'regla' : 'reglas'}</span>`
             : '';
 
-        const commonRivalsSectionHtml = renderCompactCommonRivalsSectionHtml(commonAh, homeName, awayName, targetOuRaw);
+        const commonRivalsSectionHtml = renderCompactCommonRivalsSectionHtml(commonAh, homeName, awayName, targetOuRaw, {
+            targetAhRaw,
+            parentMatchId: meta.parentMatchId || '',
+            isFichaCompleta: Boolean(meta.isFichaCompleta),
+            isNeutralVenue: Boolean(meta.isNeutralVenue),
+        });
 
         return `
             <div class="mkt-exec-board${boardExpanded ? '' : ' is-collapsed'}">
@@ -3496,6 +3658,8 @@
         const ouCell = tr.querySelector('td.ctx-ou, td.th-col-ou');
         const ahCell = tr.querySelector('td.ctx-ah, td.th-col-ah');
         const statsBtn = tr.querySelector('.th-stats-btn, .pre-context-stats-btn');
+        const col3Btn = tr.querySelector('.pre-context-col3-btn');
+        const movBtn = tr.querySelector('.pre-context-mov-btn');
 
         const mid = String(
             (ouCell && ouCell.getAttribute('data-ou-mid'))
@@ -3557,7 +3721,61 @@
             && !ouVal
             && !(ouUnavailable && ouUnavailable[mid])
         );
-        return { score, ou: ouVal, rival, isLoading, ah: ahVal, teamIsHome, gf, ga, wdl, date, matchId: mid, leagueId };
+        const parentMatchId = String(
+            (statsBtn && statsBtn.getAttribute('data-parent-match-id'))
+            || (col3Btn && col3Btn.getAttribute('data-parent-match-id'))
+            || ''
+        ).replace(/\D/g, '');
+        const rowHome = String(
+            (statsBtn && statsBtn.getAttribute('data-row-home'))
+            || (col3Btn && col3Btn.getAttribute('data-row-home'))
+            || ''
+        ).trim();
+        const rowAway = String(
+            (statsBtn && statsBtn.getAttribute('data-row-away'))
+            || (col3Btn && col3Btn.getAttribute('data-row-away'))
+            || ''
+        ).trim();
+        const rowHomeId = String((col3Btn && col3Btn.getAttribute('data-row-home-id')) || '').trim();
+        const rowAwayId = String((col3Btn && col3Btn.getAttribute('data-row-away-id')) || '').trim();
+        const rowHomeRed = String((statsBtn && statsBtn.getAttribute('data-row-home-red')) || '').trim();
+        const rowAwayRed = String((statsBtn && statsBtn.getAttribute('data-row-away-red')) || '').trim();
+        const rowRole = String((col3Btn && col3Btn.getAttribute('data-row-role')) || defaultRole || '').trim();
+        const parentHome = String((col3Btn && col3Btn.getAttribute('data-parent-home')) || '').trim();
+        const parentAway = String((col3Btn && col3Btn.getAttribute('data-parent-away')) || '').trim();
+        const currentAh = String(
+            (col3Btn && col3Btn.getAttribute('data-current-ah'))
+            || (movBtn && movBtn.getAttribute('data-current-ah'))
+            || ''
+        ).trim();
+        const rawDate = String((statsBtn && statsBtn.getAttribute('data-row-date')) || date || '').trim();
+
+        return {
+            score,
+            ou: ouVal,
+            rival,
+            isLoading,
+            ah: ahVal,
+            teamIsHome,
+            gf,
+            ga,
+            wdl,
+            date,
+            matchId: mid,
+            leagueId,
+            parentMatchId,
+            rowHome,
+            rowAway,
+            rowHomeId,
+            rowAwayId,
+            rowHomeRed,
+            rowAwayRed,
+            rowRole,
+            parentHome,
+            parentAway,
+            currentAh,
+            rawDate,
+        };
     }
 
     function extractVisibleRowsFromCard(cardEl, ouCache = {}, ouUnavailable = {}) {
