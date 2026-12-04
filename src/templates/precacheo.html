@@ -21592,6 +21592,13 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             if (window._activeInlineParentMatchId) renderTeamHistoryInlineContent(window._activeInlineParentMatchId);
         }
 
+        function toggleTeamHistoryTargetH2h(forceShow) {
+            const next = typeof forceShow === 'boolean' ? forceShow : !window._currentTeamHistoryShowTargetH2h;
+            window._currentTeamHistoryShowTargetH2h = next;
+            renderTeamHistoryModalContent();
+            if (window._activeInlineParentMatchId) renderTeamHistoryInlineContent(window._activeInlineParentMatchId);
+        }
+
         function handleTeamHistorySearch(query) {
             window._currentTeamHistorySearchQuery = String(query || '').trim().toLowerCase();
             renderTeamHistoryModalContent();
@@ -22372,6 +22379,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             window._currentTeamHistoryCommonFilter = false;
             window._currentTeamHistoryLeagueFilter = hasCurrentLeague;
             window._currentTeamHistoryShowDateGap = false;
+            window._currentTeamHistoryShowTargetH2h = false;
             window._currentTeamHistorySearchQuery = '';
             window._teamHistoryLimit = 10;
 
@@ -24543,6 +24551,12 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                                     L.${targetLid}
                                 </label>
                             ` : ''}
+                            ${targetH2hCtx ? `
+                                <label class="pre-context-league-filter" title="Mostrar u ocultar el bloque H2H directo (REF. RIVAL / HOY · ACTUAL: Mismo Estadio y Est. Diferente)">
+                                    <input type="checkbox" ${window._currentTeamHistoryShowTargetH2h ? 'checked' : ''} onchange="toggleTeamHistoryTargetH2h(this.checked)">
+                                    H2H Ref.
+                                </label>
+                            ` : ''}
                         </div>
                         <input type="text" class="th-panel-search" placeholder="Buscar rival..." value="${escapeTeamHistoryHtml(searchQuery)}" oninput="${searchHandler}(this.value)">
                     </div>
@@ -24563,7 +24577,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                         return `<div class="pre-context-ou-summary" data-ou-summary-slot="1" data-target-ou="${escapeTeamHistoryHtml(parentCurrentOu)}"${thOuSumHtml ? '' : ' style="display:none;"'}>${thOuSumHtml}</div>`;
                     })()}
 
-                    ${targetH2hCtx ? renderPanelTargetH2hStrip(panelSide, teamName, targetH2hCtx) : ''}
+                    ${(targetH2hCtx && window._currentTeamHistoryShowTargetH2h) ? renderPanelTargetH2hStrip(panelSide, teamName, targetH2hCtx) : ''}
 
                     <div class="th-panel-table-wrap">
                         <table class="th-panel-table">
