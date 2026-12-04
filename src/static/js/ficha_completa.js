@@ -1683,7 +1683,7 @@
 
     function buildCalibratedBoardHtmlForFicha(t, homeRows, awayRows) {
         if (typeof window === 'undefined' || !window.OuContextAnalyzer || typeof window.OuContextAnalyzer.renderMatchMarketBoardHtml !== 'function') {
-            return '';
+            return { topHtml: '', bottomHtml: '' };
         }
         const targetAhStr = (t.ah && t.ah !== '-') ? String(t.ah) : '';
         const mapRow = (r, defaultHome, sideRole) => ({
@@ -1716,10 +1716,14 @@
         const sameLeagueOnly = Boolean(state.filters && state.filters.sameLeagueOnly);
         const rawHomeAll = Array.isArray(tablesData.home_all) ? tablesData.home_all : (homeRows || []);
         const rawAwayAll = Array.isArray(tablesData.away_all) ? tablesData.away_all : (awayRows || []);
-        const commonLeftRows = (sameLeagueOnly ? rawHomeAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawHomeAll)
+        let commonLeftRows = (sameLeagueOnly ? rawHomeAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawHomeAll)
             .map(r => mapRow(r, true, 'home'));
-        const commonRightRows = (sameLeagueOnly ? rawAwayAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawAwayAll)
+        let commonRightRows = (sameLeagueOnly ? rawAwayAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawAwayAll)
             .map(r => mapRow(r, false, 'away'));
+        if (typeof window.OuContextAnalyzer.applyDateGapCut === 'function') {
+            commonLeftRows = window.OuContextAnalyzer.applyDateGapCut(commonLeftRows);
+            commonRightRows = window.OuContextAnalyzer.applyDateGapCut(commonRightRows);
+        }
 
         const h2h0 = Array.isArray(state.data?.h2h_history) && state.data.h2h_history.length ? state.data.h2h_history[0] : null;
         let h2hInfo = null;
@@ -1759,10 +1763,38 @@
             awayStandings,
             isNeutralVenue: Boolean(t.is_neutral_venue),
             isFichaCompleta: true,
+            includeCommonRivals: false,
             commonLeftRows,
             commonRightRows,
         });
-        return boardHtml ? `<div class="fc-calibrated-board-wrap" style="margin-bottom:10px;">${boardHtml}</div>` : '';
+
+        let bottomHtml = '';
+        if (typeof window.OuContextAnalyzer.findVisibleCommonRivalsAh === 'function'
+            && typeof window.OuContextAnalyzer.renderCompactCommonRivalsSectionHtml === 'function') {
+            const wasOpen = Boolean(typeof document !== 'undefined' && document.querySelector('.fc-cr-bottom-wrap input[data-mkt-cr-toggle]')?.checked);
+            const commonAh = window.OuContextAnalyzer.findVisibleCommonRivalsAh(commonLeftRows, commonRightRows, true, false);
+            const crSection = window.OuContextAnalyzer.renderCompactCommonRivalsSectionHtml(
+                commonAh,
+                t.home || 'Local',
+                t.away || 'Visitante',
+                targetOu,
+                {
+                    targetAhRaw: targetAh,
+                    parentMatchId: t.match_id || '',
+                    isFichaCompleta: true,
+                    isNeutralVenue: Boolean(t.is_neutral_venue),
+                    initiallyOpen: wasOpen,
+                }
+            );
+            if (crSection) {
+                bottomHtml = `<div class="fc-cr-bottom-wrap" style="margin:8px 0 10px;">${crSection}</div>`;
+            }
+        }
+
+        return {
+            topHtml: boardHtml ? `<div class="fc-calibrated-board-wrap" style="margin-bottom:10px;">${boardHtml}</div>` : '',
+            bottomHtml,
+        };
     }
 
     function renderTabTables() {
@@ -1781,7 +1813,7 @@
         const leagueTag = t.league_id ? `L.${t.league_id}` : '';
         const scopeLabelHome = (useAll ? 'TODOS' : 'CASA') + (f.sameLeagueOnly ? ' · LIGA' : '');
         const scopeLabelAway = (useAll ? 'TODOS' : 'FUERA') + (f.sameLeagueOnly ? ' · LIGA' : '');
-        const calibratedBoardHtml = buildCalibratedBoardHtmlForFicha(t, homeRows, awayRows);
+        const calibratedBoard = buildCalibratedBoardHtmlForFicha(t, homeRows, awayRows);
 
         return `
             <div class="fc-toolbar-clean">
@@ -1823,7 +1855,7 @@
                 </div>
             </div>
 
-            ${calibratedBoardHtml}
+            ${calibratedBoard.topHtml}
 
             <div class="fc-pc-panel">
                 <div class="fc-pc-team-grid">
@@ -1831,6 +1863,7 @@
                     ${renderPreCacheoTeamSection(t.away || 'Visitante', 'away', t.home || 'Local', awayRows, awaySum, scopeLabelAway)}
                 </div>
             </div>
+            ${calibratedBoard.bottomHtml}
             <div id="fc-pc-compare-zone-host">${renderInlineCompareZone()}</div>
         `;
     }

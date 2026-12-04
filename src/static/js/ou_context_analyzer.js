@@ -259,23 +259,6 @@
                 return;
             }
 
-            const crToggleBtn = ev.target && typeof ev.target.closest === 'function'
-                ? ev.target.closest('[data-mkt-cr-toggle]')
-                : null;
-            if (crToggleBtn) {
-                ev.preventDefault();
-                ev.stopPropagation();
-                const box = crToggleBtn.closest('.mkt-cr-box');
-                const body = box ? box.querySelector('[data-mkt-cr-body="1"]') : null;
-                if (!body) return;
-                const willOpen = body.hasAttribute('hidden');
-                if (willOpen) body.removeAttribute('hidden');
-                else body.setAttribute('hidden', '');
-                crToggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-                crToggleBtn.textContent = willOpen ? 'Ocultar ▴' : 'Ver ▾';
-                return;
-            }
-
             const crBulkStatsBtn = ev.target && typeof ev.target.closest === 'function'
                 ? ev.target.closest('[data-mkt-cr-bulk-stats]')
                 : null;
@@ -287,10 +270,10 @@
                 const body = box.querySelector('[data-mkt-cr-body="1"]');
                 if (body && body.hasAttribute('hidden')) {
                     body.removeAttribute('hidden');
-                    const crToggle = box.querySelector('[data-mkt-cr-toggle]');
-                    if (crToggle) {
-                        crToggle.setAttribute('aria-expanded', 'true');
-                        crToggle.textContent = 'Ocultar ▴';
+                    const crCb = box.querySelector('input[data-mkt-cr-toggle]');
+                    if (crCb) {
+                        crCb.checked = true;
+                        crCb.closest('.mkt-cr-toggle-cb-wrap')?.classList.add('is-checked');
                     }
                 }
                 const btns = Array.from(box.querySelectorAll('.mkt-cr-match-row .pre-context-stats-btn, .mkt-cr-match-row .fc-pc-stats-btn'));
@@ -437,10 +420,10 @@
                 const body = box.querySelector('[data-mkt-cr-body="1"]');
                 if (body && body.hasAttribute('hidden')) {
                     body.removeAttribute('hidden');
-                    const crToggle = box.querySelector('[data-mkt-cr-toggle]');
-                    if (crToggle) {
-                        crToggle.setAttribute('aria-expanded', 'true');
-                        crToggle.textContent = 'Ocultar ▴';
+                    const crCb = box.querySelector('input[data-mkt-cr-toggle]');
+                    if (crCb) {
+                        crCb.checked = true;
+                        crCb.closest('.mkt-cr-toggle-cb-wrap')?.classList.add('is-checked');
                     }
                 }
                 const wraps = Array.from(box.querySelectorAll('.mkt-cr-pair-wrap'));
@@ -488,6 +471,22 @@
                     toggleBtn.textContent = willOpen ? 'Ocultar ▴' : 'Desglose ▾';
                 }
             }
+        });
+
+        document.addEventListener('change', ev => {
+            const crCb = ev.target && typeof ev.target.closest === 'function'
+                ? ev.target.closest('input[data-mkt-cr-toggle]')
+                : null;
+            if (!crCb) return;
+            const box = crCb.closest('.mkt-cr-box');
+            const body = box ? box.querySelector('[data-mkt-cr-body="1"]') : null;
+            if (!body) return;
+            if (crCb.checked) {
+                body.removeAttribute('hidden');
+            } else {
+                body.setAttribute('hidden', '');
+            }
+            crCb.closest('.mkt-cr-toggle-cb-wrap')?.classList.toggle('is-checked', crCb.checked);
         });
     }
 
@@ -1600,6 +1599,8 @@
         let leftBetter = 0;
         let rightBetter = 0;
         let equal = 0;
+        let ahOnlyLeft = 0;
+        let ahOnlyRight = 0;
         let leftCover = 0;
         let rightCover = 0;
         let leftValid = 0;
@@ -1640,40 +1641,56 @@
                 adjExigDiffs.push(adjExigDiff);
             }
 
+            const lCovered = Boolean(lRes.ahEv && lRes.ahEv.valid && lRes.ahEv.isCover);
+            const rCovered = Boolean(rRes.ahEv && rRes.ahEv.valid && rRes.ahEv.isCover);
+            const lFailed = Boolean(lRes.ahEv && lRes.ahEv.valid && lRes.ahEv.isFail);
+            const rFailed = Boolean(rRes.ahEv && rRes.ahEv.valid && rRes.ahEv.isFail);
+            const bothLost = lRes.wdl === 'L' && rRes.wdl === 'L';
+            const bothDrew = lRes.wdl === 'D' && rRes.wdl === 'D';
+            const missingAnyAh = lRes.exig === null || rRes.exig === null;
+
             const resDiff = (lRes.ahEv.valid && rRes.ahEv.valid)
                 ? Math.round((lRes.ahEv.margin - rRes.ahEv.margin) * 100) / 100
                 : null;
-            if (resDiff !== null) {
+            if (resDiff !== null && !(bothLost && !lCovered && !rCovered)) {
                 resDiffs.push(resDiff);
             }
 
             let winnerSide = 'equal';
-            let reasonTxt = 'Parejo';
-            if (resDiff !== null && Math.abs(resDiff) >= 0.45) {
-                winnerSide = resDiff > 0 ? 'home' : 'away';
-                reasonTxt = `+${fmtAvg(Math.abs(resDiff))}g vs lín.`;
-            } else if (sameVenue) {
-                if (gdDiff !== 0) {
-                    winnerSide = gdDiff > 0 ? 'home' : 'away';
-                    reasonTxt = `+${Math.abs(gdDiff)}g dif.`;
-                } else if (adjExigDiff !== null && Math.abs(adjExigDiff) >= 0.50) {
-                    winnerSide = adjExigDiff > 0 ? 'home' : 'away';
-                    reasonTxt = `+${fmtAvg(Math.abs(adjExigDiff))}g rango`;
-                } else if (lRes.wdlRank !== rRes.wdlRank) {
-                    winnerSide = lRes.wdlRank > rRes.wdlRank ? 'home' : 'away';
-                    reasonTxt = 'Mejor res.';
+            let reasonTxt = 'Ninguno';
+            if (lCovered && rFailed) {
+                winnerSide = 'home';
+                reasonTxt = 'Cubrió AH vs Falló';
+            } else if (rCovered && lFailed) {
+                winnerSide = 'away';
+                reasonTxt = 'Cubrió AH vs Falló';
+            } else if (lRes.wdlRank !== rRes.wdlRank) {
+                const lTxt = lRes.wdl === 'W' ? 'Ganó' : (lRes.wdl === 'D' ? 'Empató' : 'Perdió');
+                const rTxt = rRes.wdl === 'W' ? 'Ganó' : (rRes.wdl === 'D' ? 'Empató' : 'Perdió');
+                if (lRes.wdlRank > rRes.wdlRank) {
+                    winnerSide = 'home';
+                    reasonTxt = `${lTxt} vs ${rTxt}`;
+                } else {
+                    winnerSide = 'away';
+                    reasonTxt = `${rTxt} vs ${lTxt}`;
                 }
             } else {
-                if (adjExigDiff !== null && Math.abs(adjExigDiff) >= 0.50) {
-                    winnerSide = adjExigDiff > 0 ? 'home' : 'away';
-                    reasonTxt = `+${fmtAvg(Math.abs(adjExigDiff))}g aj.`;
-                } else if (lRes.wdlRank !== rRes.wdlRank) {
-                    winnerSide = lRes.wdlRank > rRes.wdlRank ? 'home' : 'away';
-                    reasonTxt = 'Mejor res.';
-                } else if (gdDiff !== 0) {
-                    winnerSide = gdDiff > 0 ? 'home' : 'away';
-                    reasonTxt = `+${Math.abs(gdDiff)}g dif.`;
-                }
+                winnerSide = 'equal';
+                reasonTxt = bothLost
+                    ? (missingAnyAh ? 'Ambos perdieron · sin AH' : 'Ambos perdieron')
+                    : (bothDrew ? 'Ambos empataron' : 'Ambos ganaron');
+            }
+
+            let ahOnlySide = 'none';
+            let ahOnlyDiff = null;
+            let ahOnlyTxt = '';
+            const ahThresh = sameVenue ? 0.25 : 0.50;
+            if (winnerSide === 'equal' && adjExigDiff !== null && Math.abs(adjExigDiff) >= ahThresh) {
+                ahOnlySide = adjExigDiff > 0 ? 'home' : 'away';
+                ahOnlyDiff = Math.round(Math.abs(adjExigDiff) * 100) / 100;
+                ahOnlyTxt = `Por AH (${fmtSigned(adjExigDiff)}g)`;
+                if (ahOnlySide === 'home') ahOnlyLeft += 1;
+                else ahOnlyRight += 1;
             }
 
             if (winnerSide === 'home') leftBetter += 1;
@@ -1694,6 +1711,9 @@
                 resDiff,
                 winnerSide,
                 reasonTxt,
+                ahOnlySide,
+                ahOnlyDiff,
+                ahOnlyTxt,
                 pairDateMs,
             });
         });
@@ -1711,6 +1731,9 @@
             leftBetter,
             rightBetter,
             equal,
+            ahOnlyLeft,
+            ahOnlyRight,
+            ahOnlyCount: ahOnlyLeft + ahOnlyRight,
             leftCover,
             rightCover,
             leftValid,
@@ -2712,7 +2735,10 @@
                 mainGapTxt = Math.abs(exG) < 0.15 ? 'Rango parejo' : (exG > 0 ? `Loc +${fmtAvg(exG)}g aj.` : `Vis +${fmtAvg(Math.abs(exG))}g aj.`);
             }
             comV1 = `${commonAh.count} com. · ${mainGapTxt}`;
-            comV2 = `Regla de 3: Loc ${commonAh.leftBetter} · Ig ${commonAh.equal} · Vis ${commonAh.rightBetter}${hasSameVenuePair ? ' (misma sede)' : ''}`;
+            const ahOnlyPart = (commonAh.ahOnlyCount || 0) > 0
+                ? ` · Solo AH ${commonAh.ahOnlyLeft}-${commonAh.ahOnlyRight}`
+                : '';
+            comV2 = `Regla de 3: Loc ${commonAh.leftBetter} · Ning ${commonAh.equal} · Vis ${commonAh.rightBetter}${ahOnlyPart}${hasSameVenuePair ? ' (misma sede)' : ''}`;
             comTip = `Rivales comunes (${commonAh.rivalNames ? commonAh.rivalNames.join(', ') : commonAh.count}, peso ${wCom}pt): ΔResidual = ${fmtSigned(resG)}g · ΔAH aj. = ${fmtSigned(exG)}g · ΔGoles = ${fmtSigned(commonAh.gdGap)}g`;
         }
 
@@ -3110,9 +3136,12 @@
     function renderCrMiniStatsCardHtml(parsed, meta, sideRole, errorMsg = '') {
         const sideCls = sideRole === 'home' ? 'is-home' : 'is-away';
         const sideLabel = sideRole === 'home' ? 'LOC' : 'VIS';
-        const teamShort = shortTeamName(meta?.teamName || '', 15);
-        const rivalShort = shortTeamName(meta?.rivalName || '', 15);
-        const venueChar = (parsed ? parsed.teamIsHome : meta?.teamIsHome) ? 'H' : 'V';
+        const isOurHome = Boolean(parsed ? parsed.teamIsHome : meta?.teamIsHome);
+        const teamShort = shortTeamName(meta?.teamName || '', 14);
+        const rivalShort = shortTeamName(meta?.rivalName || '', 14);
+        const homeNameReal = shortTeamName(meta?.rowHome || (isOurHome ? meta?.teamName : meta?.rivalName) || '', 14);
+        const awayNameReal = shortTeamName(meta?.rowAway || (isOurHome ? meta?.rivalName : meta?.teamName) || '', 14);
+        const venueChar = isOurHome ? 'H' : 'V';
         const venueCls = venueChar === 'H' ? 'is-h' : 'is-v';
         const scoreDisp = meta?.score || '-';
         const ouDisp = parsed?.ouLine || meta?.ou || '';
@@ -3123,17 +3152,23 @@
             ? `<span class="mkt-cr-mini-red" title="Tarjetas rojas (${teamShort} ${reds.forVal} - ${reds.agVal} ${rivalShort})">🟥 ${reds.forVal}:${reds.agVal}</span>`
             : '';
 
+        const leftNameHtml = isOurHome
+            ? `<strong class="mkt-cr-mini-tname">${escHtml(homeNameReal)}</strong>`
+            : `<span class="mkt-cr-mini-rname">${escHtml(homeNameReal)}</span>`;
+        const rightNameHtml = isOurHome
+            ? `<span class="mkt-cr-mini-rname">${escHtml(awayNameReal)}</span>`
+            : `<strong class="mkt-cr-mini-tname">${escHtml(awayNameReal)}</strong>`;
+
         const headerHtml = `
             <div class="mkt-cr-mini-head">
                 <div class="mkt-cr-mini-title">
                     <span class="mkt-cr-side-tag ${sideCls}">${sideLabel}</span>
-                    <strong class="mkt-cr-mini-tname">${escHtml(teamShort)}</strong>
-                    <span class="mkt-cr-vs">vs</span>
-                    <span class="mkt-cr-mini-rname">${escHtml(rivalShort)}</span>
+                    <span class="mkt-cr-venue-badge ${venueCls}">${venueChar}</span>
+                    ${leftNameHtml}
+                    <span class="mkt-cr-mini-score">${escHtml(scoreDisp)}</span>
+                    ${rightNameHtml}
                 </div>
                 <div class="mkt-cr-mini-badges">
-                    <span class="mkt-cr-venue-badge ${venueCls}">${venueChar}</span>
-                    <span class="mkt-cr-mini-score">${escHtml(scoreDisp)}</span>
                     ${ahDisp ? `<span class="mkt-cr-mini-chip">AH ${escHtml(ahDisp)}</span>` : ''}
                     ${ouDisp ? `<span class="mkt-cr-mini-chip is-ou">O/U ${escHtml(ouDisp)}</span>` : ''}
                     ${redPillHtml}
@@ -3153,13 +3188,12 @@
             `;
         }
 
+        const shotsTotalMetric = parsed.metrics.shotsTotal;
         const rowDefs = [
-            { key: 'shotsTarget', icon: '🎯', label: 'A Puerta', suffix: '' },
-            { key: 'shotsTotal', icon: '⚽', label: 'Tiros', suffix: '' },
-            { key: 'dangerousAttacks', icon: '⚡', label: 'At. Peligrosos', suffix: '' },
-            { key: 'totalAttacks', icon: '↗', label: 'Ataques', suffix: '' },
-            { key: 'corners', icon: '🚩', label: 'Córners', suffix: '' },
-            { key: 'possession', icon: '🕒', label: 'Posesión', suffix: '%' },
+            { key: 'shotsTotal', icon: '⚽', label: 'Tiros' },
+            { key: 'shotsTarget', icon: '🎯', label: 'A Puerta' },
+            { key: 'dangerousAttacks', icon: '⚡', label: 'At. Peligrosos' },
+            { key: 'totalAttacks', icon: '↗', label: 'Ataques' },
         ];
 
         const rowsHtml = rowDefs.map(def => {
@@ -3172,26 +3206,43 @@
             const agCls = m.net < 0 ? 'is-win' : (m.net > 0 ? 'is-loss' : 'is-tie');
             const netCls = m.net > 0 ? 'is-pos' : (m.net < 0 ? 'is-neg' : 'is-zero');
             const netTxt = m.net > 0 ? `+${m.net}` : `${m.net}`;
+            const accBadge = (def.key === 'shotsTarget' && shotsTotalMetric && shotsTotalMetric.forVal > 0)
+                ? `<span class="mkt-cr-stat-acc" title="Puntería a puerta: ${m.forVal}/${shotsTotalMetric.forVal}">${Math.round((m.forVal / shotsTotalMetric.forVal) * 100)}%</span>`
+                : '';
+            const rowCls = def.key === 'totalAttacks' ? 'mkt-cr-stat-row is-secondary' : 'mkt-cr-stat-row';
+
             return `
-                <div class="mkt-cr-stat-row">
-                    <span class="mkt-cr-stat-lbl">${def.icon} ${def.label}</span>
+                <div class="${rowCls}">
+                    <span class="mkt-cr-stat-lbl">${def.icon} ${def.label}${accBadge}</span>
                     <div class="mkt-cr-stat-vals">
-                        <span class="mkt-cr-stat-num ${forCls}">${m.forVal}${def.suffix}</span>
-                        <div class="mkt-cr-stat-bar" title="${escHtml(teamShort)} ${m.forVal}${def.suffix} vs ${m.agVal}${def.suffix} ${escHtml(rivalShort)}">
+                        <span class="mkt-cr-stat-num ${forCls}">${m.forVal}</span>
+                        <div class="mkt-cr-stat-bar" title="${escHtml(teamShort)} ${m.forVal} (${forPct}%) vs ${m.agVal} (${agPct}%) ${escHtml(rivalShort)}">
                             <span class="mkt-cr-bar-for ${sideCls}" style="width:${forPct}%"></span>
                             <span class="mkt-cr-bar-ag" style="width:${agPct}%"></span>
                         </div>
-                        <span class="mkt-cr-stat-num ${agCls}">${m.agVal}${def.suffix}</span>
+                        <span class="mkt-cr-stat-num ${agCls}">${m.agVal}</span>
                         <span class="mkt-cr-stat-net ${netCls}" title="Balance neto (${teamShort} − ${rivalShort})">${netTxt}</span>
                     </div>
                 </div>
             `;
         }).filter(Boolean).join('');
 
+        const footParts = [];
+        if (parsed.metrics.corners) {
+            footParts.push(`🚩 Córners ${parsed.metrics.corners.forVal}-${parsed.metrics.corners.agVal}`);
+        }
+        if (parsed.metrics.possession) {
+            footParts.push(`🕒 Pos. ${parsed.metrics.possession.forVal}%`);
+        }
+        const footHtml = footParts.length
+            ? `<div class="mkt-cr-mini-foot">${footParts.map(p => `<span>${escHtml(p)}</span>`).join('')}</div>`
+            : '';
+
         return `
             <div class="mkt-cr-mini-card ${sideCls}">
                 ${headerHtml}
                 <div class="mkt-cr-stat-rows">${rowsHtml}</div>
+                ${footHtml}
             </div>
         `;
     }
@@ -3216,38 +3267,31 @@
             `;
         }
 
-        const cmpDefs = [
-            { key: 'shotsTarget', label: 'A Puerta', weight: 2.0, threshold: 1 },
-            { key: 'shotsTotal', label: 'Tiros', weight: 1.5, threshold: 2 },
-            { key: 'dangerousAttacks', label: 'At. Pelig.', weight: 1.5, threshold: 5 },
-            { key: 'totalAttacks', label: 'Ataques', weight: 0.75, threshold: 6 },
-            { key: 'corners', label: 'Córners', weight: 0.5, threshold: 2 },
-            { key: 'possession', label: 'Posesión', weight: 0.5, threshold: 5 },
+        const blockDefs = [
+            { key: 'shotsTotal', icon: '⚽', label: 'Tiros', weight: 2.0, threshold: 2, showDetail: true },
+            { key: 'shotsTarget', icon: '🎯', label: 'A Puerta', weight: 2.5, threshold: 1, showAcc: true },
+            { key: 'dangerousAttacks', icon: '⚡', label: 'At. Peligrosos', weight: 2.0, threshold: 5, showDetail: true },
         ];
+        const secDef = { key: 'totalAttacks', label: 'Ataques', weight: 0.5, threshold: 8 };
 
         let homePts = 0;
         let awayPts = 0;
         let homeWins = 0;
         let awayWins = 0;
         let ties = 0;
-        const diffRowsHtml = [];
 
-        cmpDefs.forEach(def => {
-            const lM = leftParsed.metrics[def.key];
-            const rM = rightParsed.metrics[def.key];
-            if (!lM || !rM) return;
-
+        const scorePair = (lM, rM, weight, threshold) => {
             const netDiff = lM.net - rM.net;
             let rowWinner = 'eq';
             let pillTxt = '=';
-            if (Math.abs(netDiff) >= def.threshold) {
+            if (Math.abs(netDiff) >= threshold) {
                 if (netDiff > 0) {
-                    homePts += def.weight;
+                    homePts += weight;
                     homeWins += 1;
                     rowWinner = 'home';
                     pillTxt = `+${netDiff} Loc`;
                 } else {
-                    awayPts += def.weight;
+                    awayPts += weight;
                     awayWins += 1;
                     rowWinner = 'away';
                     pillTxt = `+${Math.abs(netDiff)} Vis`;
@@ -3255,42 +3299,87 @@
             } else {
                 ties += 1;
             }
+            return { rowWinner, pillTxt };
+        };
 
+        const blocksHtml = blockDefs.map(def => {
+            const lM = leftParsed.metrics[def.key];
+            const rM = rightParsed.metrics[def.key];
+            if (!lM || !rM) return '';
+
+            const { rowWinner, pillTxt } = scorePair(lM, rM, def.weight, def.threshold);
             const lNetStr = lM.net > 0 ? `+${lM.net}` : `${lM.net}`;
             const rNetStr = rM.net > 0 ? `+${rM.net}` : `${rM.net}`;
-            diffRowsHtml.push(`
+
+            let lAccStr = '';
+            let rAccStr = '';
+            if (def.showAcc) {
+                const lShots = leftParsed.metrics.shotsTotal?.forVal || 0;
+                const rShots = rightParsed.metrics.shotsTotal?.forVal || 0;
+                if (lShots > 0) lAccStr = `, ${Math.round((lM.forVal / lShots) * 100)}%`;
+                if (rShots > 0) rAccStr = `, ${Math.round((rM.forVal / rShots) * 100)}%`;
+            }
+
+            const detailLineHtml = def.showDetail
+                ? `<div class="mkt-cr-cmp-subline">Favor ${lM.forVal} vs ${rM.forVal} · Recib. ${lM.agVal} vs ${rM.agVal}</div>`
+                : '';
+
+            return `
+                <div class="mkt-cr-cmp-block">
+                    <div class="mkt-cr-cmp-btop">
+                        <span class="mkt-cr-cmp-dk">${def.icon} ${def.label}</span>
+                        <span class="mkt-cr-cmp-dpill is-${rowWinner}">${pillTxt}</span>
+                    </div>
+                    <div class="mkt-cr-cmp-faceoff">
+                        <span>Loc: <strong>${lM.forVal}-${lM.agVal}</strong> (${lNetStr}${lAccStr})</span>
+                        <span class="mkt-cr-vs">vs</span>
+                        <span>Vis: <strong>${rM.forVal}-${rM.agVal}</strong> (${rNetStr}${rAccStr})</span>
+                    </div>
+                    ${detailLineHtml}
+                </div>
+            `;
+        }).filter(Boolean).join('');
+
+        let secLineHtml = '';
+        const lAtt = leftParsed.metrics[secDef.key];
+        const rAtt = rightParsed.metrics[secDef.key];
+        if (lAtt && rAtt) {
+            const { rowWinner, pillTxt } = scorePair(lAtt, rAtt, secDef.weight, secDef.threshold);
+            const lNetStr = lAtt.net > 0 ? `+${lAtt.net}` : `${lAtt.net}`;
+            const rNetStr = rAtt.net > 0 ? `+${rAtt.net}` : `${rAtt.net}`;
+            secLineHtml = `
                 <div class="mkt-cr-cmp-diff-row">
-                    <span class="mkt-cr-cmp-dk">${def.label}</span>
-                    <span class="mkt-cr-cmp-dnets" title="Balance neto ${escHtml(homeShort)} (${lNetStr}) vs ${escHtml(awayShort)} (${rNetStr})">${lNetStr} vs ${rNetStr}</span>
+                    <span class="mkt-cr-cmp-dk">${secDef.label}</span>
+                    <span class="mkt-cr-cmp-dnets">${lNetStr} vs ${rNetStr}</span>
                     <span class="mkt-cr-cmp-dpill is-${rowWinner}">${pillTxt}</span>
                 </div>
-            `);
-        });
+            `;
+        }
 
         let statsWinner = 'equal';
         let winBadgeCls = 'is-eq';
-        let winBadgeTxt = '● Stats parejos';
-        if (homePts - awayPts >= 1.25) {
+        let winBadgeTxt = '● Parejos';
+        if (homePts - awayPts >= 1.5) {
             statsWinner = 'home';
             winBadgeCls = 'is-home';
             winBadgeTxt = `▲ Mejora +${homeShort}`;
-        } else if (awayPts - homePts >= 1.25) {
+        } else if (awayPts - homePts >= 1.5) {
             statsWinner = 'away';
             winBadgeCls = 'is-away';
             winBadgeTxt = `▼ Mejora +${awayShort}`;
         }
 
         let cohCls = 'is-flat';
-        let cohTxt = '● Sin ventaja clara en stats';
+        let cohTxt = '● Parejos';
         if (statsWinner !== 'equal' && statsWinner === r3Winner) {
             cohCls = 'is-confirm';
-            cohTxt = '✅ Confirma Regla de 3';
+            cohTxt = '✅ Confirma';
         } else if (statsWinner !== 'equal' && r3Winner !== 'equal' && statsWinner !== r3Winner) {
             cohCls = 'is-diverge';
-            cohTxt = '⚡ Divergencia (volumen oculto)';
+            cohTxt = '⚡ Volumen oculto';
         } else if (statsWinner !== 'equal' && r3Winner === 'equal') {
             cohCls = 'is-tiebreak';
-            cohTxt = '📌 Stats desempatan';
+            cohTxt = '📌 Desempata';
         }
 
         const redNotes = [];
@@ -3301,19 +3390,24 @@
             redNotes.push(`${awayShort} (${rightParsed.reds.forVal}:${rightParsed.reds.agVal})`);
         }
         const redWarnHtml = redNotes.length
-            ? `<div class="mkt-cr-cmp-red-warn">🟥 Roja registrada en ${escHtml(redNotes.join(' · '))}</div>`
+            ? `<div class="mkt-cr-cmp-red-warn">🟥 Roja: ${escHtml(redNotes.join(' · '))}</div>`
             : '';
 
         return `
             <div class="mkt-cr-cmp-verdict-card ${winBadgeCls}">
                 <div class="mkt-cr-cmp-vhead">
                     <span class="mkt-cr-cmp-vlabel">Quién mejora en Stats</span>
-                    <span class="mkt-cr-cmp-score-tag" title="Métricas ganadas: ${escHtml(homeShort)} ${homeWins} · Empate ${ties} · ${escHtml(awayShort)} ${awayWins}">${homeWins}L · ${ties}= · ${awayWins}V</span>
+                    <span class="mkt-cr-cmp-score-tag" title="Bloques ganados: ${escHtml(homeShort)} ${homeWins} · Empate ${ties} · ${escHtml(awayShort)} ${awayWins}">${homeWins}L · ${ties}= · ${awayWins}V</span>
                 </div>
-                <span class="mkt-cr-cmp-win-badge ${winBadgeCls}">${escHtml(winBadgeTxt)}</span>
-                <span class="mkt-cr-cmp-coh ${cohCls}">${cohTxt}</span>
+                <div class="mkt-cr-cmp-verdict-row">
+                    <span class="mkt-cr-cmp-win-badge ${winBadgeCls}">${escHtml(winBadgeTxt)}</span>
+                    <span class="mkt-cr-cmp-coh ${cohCls}">${cohTxt}</span>
+                </div>
                 ${redWarnHtml}
-                <div class="mkt-cr-cmp-diff-list">${diffRowsHtml.join('')}</div>
+                <div class="mkt-cr-cmp-diff-list">
+                    ${blocksHtml}
+                    ${secLineHtml}
+                </div>
             </div>
         `;
     }
@@ -3379,8 +3473,11 @@
             });
         });
 
-        const buildMatchRowHtml = (res, teamName, sideRole, rivalName) => {
-            if (!res) return '';
+        const initiallyOpen = Boolean(opts.initiallyOpen);
+        const buildMatchCellTableHtml = (res, teamName, sideRole, rivalName, showHead = false) => {
+            if (!res) {
+                return `<div class="mkt-cr-cell-empty">—</div>`;
+            }
             const rowHome = res.rowHome || (res.isHome ? teamName : rivalName);
             const rowAway = res.rowAway || (res.isHome ? rivalName : teamName);
             const rowDate = res.rawDate || res.date || '';
@@ -3392,14 +3489,21 @@
             const slotPref = sideRole === 'home' ? 'A' : 'B';
             const effOu = res.ouRaw || '';
 
+            const isOurHome = Boolean(res.isHome);
+            const homeDisp = shortTeamName(rowHome, 15);
+            const awayDisp = shortTeamName(rowAway, 15);
+            const shortDateCompact = shortDate ? shortDate.slice(0, 5) : '-';
             const wdlCls = res.wdl === 'W' ? 'W' : (res.wdl === 'L' ? 'L' : 'D');
             const vBadgeHtml = isNeutralVenue ? '' : (res.isHome
                 ? '<span class="mkt-cr-venue-badge is-h" title="Jugó en Casa (Local)">H</span>'
                 : '<span class="mkt-cr-venue-badge is-v" title="Jugó Fuera (Visitante)">V</span>');
 
-            const sideTagHtml = sideRole === 'home'
-                ? '<span class="mkt-cr-side-tag is-home">LOC</span>'
-                : '<span class="mkt-cr-side-tag is-away">VIS</span>';
+            const homePartHtml = isOurHome
+                ? `<strong class="mkt-cr-our-team">${escHtml(homeDisp)}</strong>`
+                : `<span class="mkt-cr-opp-team">${escHtml(homeDisp)}</span>`;
+            const awayPartHtml = isOurHome
+                ? `<span class="mkt-cr-opp-team">${escHtml(awayDisp)}</span>`
+                : `<strong class="mkt-cr-our-team">${escHtml(awayDisp)}</strong>`;
 
             let ouCellCls = 'is-push';
             let ouCellHtml = '<span class="mkt-cr-ou-empty">-</span>';
@@ -3452,7 +3556,7 @@
 
             const detailRowHtml = isFicha
                 ? `<tr class="fc-pc-detail-row" data-row-side="${sideRole}" style="display:none;">
-                        <td colspan="9" class="fc-pc-detail-cell">
+                        <td colspan="8" class="fc-pc-detail-cell">
                             <div class="fc-pc-detail-container">
                                 <div class="fc-pc-detail-slot match-stats-slot" style="display:none;"></div>
                                 <div class="fc-pc-detail-slot col3-slot" style="display:none;"></div>
@@ -3461,7 +3565,7 @@
                         </td>
                     </tr>`
                 : `<tr class="pre-context-detail-row" style="display:none;" hidden>
-                        <td colspan="9" class="pre-context-detail-cell">
+                        <td colspan="8" class="pre-context-detail-cell">
                             <div class="pre-context-detail-container">
                                 <div class="pre-context-detail-slot match-stats-slot" style="display:none;" onclick="closeDetailSlot(this, event)" title="Clic para cerrar / ocultar esta ficha"></div>
                                 <div class="pre-context-detail-slot col3-slot" style="display:none;" onclick="closeDetailSlot(this, event)" title="Clic para cerrar / ocultar esta ficha"></div>
@@ -3470,35 +3574,58 @@
                         </td>
                     </tr>`;
 
+            const miniHeadHtml = showHead
+                ? `<thead>
+                        <tr>
+                            <th class="mkt-cr-h-date">Fecha</th>
+                            <th class="mkt-cr-h-match">Partido</th>
+                            <th class="mkt-cr-h-ou">O/U</th>
+                            <th class="mkt-cr-h-res">Res</th>
+                            <th class="mkt-cr-h-ah">AH</th>
+                            <th class="mkt-cr-h-stats">Stats</th>
+                            <th class="mkt-cr-h-col3">Col3</th>
+                            <th class="mkt-cr-h-mov">Mov.</th>
+                        </tr>
+                    </thead>`
+                : '';
+
             return `
-                <tr class="mkt-cr-match-row pre-context-result-${wdlCls}" data-cr-side="${sideRole}">
-                    <td class="mkt-cr-c-date" title="${escHtml(rowDate || shortDate)}">
-                        <span class="mkt-cr-date-wrap">${vBadgeHtml}<span class="mkt-cr-date-txt">${escHtml(shortDate)}</span></span>
-                    </td>
-                    <td class="mkt-cr-c-league">${escHtml(res.leagueId || '-')}</td>
-                    <td class="mkt-cr-c-team" title="${escHtml(teamName)} vs ${escHtml(rivalName)}">
-                        <div class="mkt-cr-team-line">
-                            ${sideTagHtml}
-                            <span class="mkt-cr-team-name">${escHtml(shortTeamName(teamName, 16))}</span>
-                            <span class="mkt-cr-vs">vs</span>
-                            <span class="mkt-cr-rival-inline">${escHtml(shortTeamName(rivalName, 18))}</span>
-                            ${bothBtnHtml}
-                        </div>
-                    </td>
-                    <td class="mkt-cr-c-ou ${ouCellCls}">${ouCellHtml}</td>
-                    <td class="mkt-cr-c-score is-${wdlCls}">${escHtml(res.score || '-')}</td>
-                    <td class="mkt-cr-c-ah">${ahCellHtml}</td>
-                    <td class="mkt-cr-c-stats">${statsBtnHtml}</td>
-                    <td class="mkt-cr-c-col3">${col3BtnHtml}</td>
-                    <td class="mkt-cr-c-mov">${movBtnHtml}</td>
-                </tr>
-                ${detailRowHtml}
+                <table class="mkt-cr-cell-table">
+                    <colgroup>
+                        <col class="mkt-cr-col8-date">
+                        <col class="mkt-cr-col8-match">
+                        <col class="mkt-cr-col8-ou">
+                        <col class="mkt-cr-col8-res">
+                        <col class="mkt-cr-col8-ah">
+                        <col class="mkt-cr-col8-stats">
+                        <col class="mkt-cr-col8-col3">
+                        <col class="mkt-cr-col8-mov">
+                    </colgroup>
+                    ${miniHeadHtml}
+                    <tbody>
+                        <tr class="mkt-cr-match-row pre-context-result-${wdlCls}" data-cr-side="${sideRole}">
+                            <td class="mkt-cr-td-date" title="${escHtml(rowDate || shortDate)}">
+                                <span class="mkt-cr-cell-meta">${vBadgeHtml}<span class="mkt-cr-date-txt">${escHtml(shortDateCompact)}</span></span>
+                            </td>
+                            <td class="mkt-cr-td-match" title="${escHtml(rowHome)} ${escHtml(res.score || '-')} ${escHtml(rowAway)} (${escHtml(rowDate || shortDate)})">
+                                <div class="mkt-cr-match-inline">${homePartHtml}<span class="mkt-cr-dash">-</span>${awayPartHtml}${bothBtnHtml}</div>
+                            </td>
+                            <td class="mkt-cr-td-ou ${ouCellCls}">${ouCellHtml}</td>
+                            <td class="mkt-cr-td-res is-${wdlCls}">${escHtml(res.score || '-')}</td>
+                            <td class="mkt-cr-td-ah">${ahCellHtml}</td>
+                            <td class="mkt-cr-td-btn">${statsBtnHtml}</td>
+                            <td class="mkt-cr-td-btn">${col3BtnHtml}</td>
+                            <td class="mkt-cr-td-btn">${movBtnHtml}</td>
+                        </tr>
+                        ${detailRowHtml}
+                    </tbody>
+                </table>
             `;
         };
 
         const pairCardsHtml = commonAh.pairs.map((p, idx) => {
             let vCls = 'is-eq';
-            let vTxt = '● Igualado';
+            let vTxt = '● Ninguno';
             if (p.winnerSide === 'home') {
                 vCls = 'is-home';
                 vTxt = `▲ +${homeShort}`;
@@ -3506,68 +3633,36 @@
                 vCls = 'is-away';
                 vTxt = `▼ +${awayShort}`;
             }
+            const hasAhOnly = p.winnerSide === 'equal' && p.ahOnlySide && p.ahOnlySide !== 'none';
+            let ahOnlyHtml = '';
+            if (hasAhOnly) {
+                const ahOnlyTeam = p.ahOnlySide === 'home' ? homeShort : awayShort;
+                const ahOnlyCls = p.ahOnlySide === 'home' ? 'is-home' : 'is-away';
+                const ahOnlyFull = p.ahOnlySide === 'home' ? homeName : awayName;
+                const ahOnlyTip = `Mismo resultado (${p.reasonTxt}), pero el mercado dio mejor hándicap a ${ahOnlyFull} (el otro llevó hándicap inferior en ${fmtAvg(p.ahOnlyDiff)}g ajustados)`;
+                ahOnlyHtml = `<span class="mkt-cr-ah-only-pill ${ahOnlyCls}" title="${escHtml(ahOnlyTip)}">⚖️ Por AH: +${escHtml(ahOnlyTeam)} (+${fmtAvg(p.ahOnlyDiff)}g)</span>`;
+            }
+
             const vFlagCls = p.sameVenue ? 'is-same-venue' : 'is-diff-venue';
             const vFlagTxt = p.sameVenue ? (p.lRes.isHome ? 'H=H' : 'V=V') : 'H≠V';
             const vFlagTip = p.sameVenue ? 'Misma sede (comparación directa pura)' : 'Sede distinta (línea ajustada por factor campo)';
 
-            const adjSub = p.adjExigDiff !== null
-                ? `<span class="mkt-cr-benef-sub">ΔAH aj. ${escHtml(fmtSigned(p.adjExigDiff))}g</span>`
-                : '';
-            const goalsFoot = (p.lRes.totalGoals !== undefined && p.rRes.totalGoals !== undefined)
-                ? `<span class="mkt-cr-benef-goals" title="Goles totales frente a ${escHtml(p.rival)}">⚽ ${p.lRes.totalGoals}g / ${p.rRes.totalGoals}g</span>`
-                : '';
-
-            const theadHtml = idx === 0 ? `
-                <thead>
-                    <tr>
-                        <th class="mkt-cr-c-date">Fecha</th>
-                        <th class="mkt-cr-c-league">Liga</th>
-                        <th class="mkt-cr-c-team">Equipo vs Rival</th>
-                        <th class="mkt-cr-c-ou">O/U</th>
-                        <th class="mkt-cr-c-score">Res</th>
-                        <th class="mkt-cr-c-ah">AH</th>
-                        <th class="mkt-cr-c-stats">Stats</th>
-                        <th class="mkt-cr-c-col3">H2H Col3</th>
-                        <th class="mkt-cr-c-mov">Mov. Histórico</th>
-                    </tr>
-                </thead>` : '';
+            const fullSideTip = `#${idx + 1} vs ${p.rival} · ${vTxt} (${p.reasonTxt})${p.adjExigDiff !== null ? ` · ΔAH aj. ${fmtSigned(p.adjExigDiff)}g` : ''}${(p.lRes.totalGoals !== undefined && p.rRes.totalGoals !== undefined) ? ` · Goles ${p.lRes.totalGoals}g/${p.rRes.totalGoals}g` : ''}`;
 
             return `
                 <div class="mkt-cr-pair-wrap" data-parent-match-id="${escHtml(opts.parentMatchId || '')}" data-home-name="${escHtml(homeName)}" data-away-name="${escHtml(awayName)}" data-rival-name="${escHtml(p.rival)}" data-r3-winner="${escHtml(p.winnerSide)}" data-left-is-home="${p.lRes.isHome ? '1' : '0'}" data-right-is-home="${p.rRes.isHome ? '1' : '0'}" data-left-score="${escHtml(p.lRes.score || '')}" data-right-score="${escHtml(p.rRes.score || '')}" data-left-ah="${escHtml(p.lRes.ahRaw || '')}" data-right-ah="${escHtml(p.rRes.ahRaw || '')}" data-left-ou="${escHtml(p.lRes.ouRaw || '')}" data-right-ou="${escHtml(p.rRes.ouRaw || '')}">
-                    <div class="mkt-cr-pair-card">
-                        <div class="mkt-cr-pair-left">
-                            <table class="mkt-cr-subtable">
-                                <colgroup>
-                                    <col class="mkt-cr-col-date">
-                                    <col class="mkt-cr-col-league">
-                                    <col class="mkt-cr-col-team">
-                                    <col class="mkt-cr-col-ou">
-                                    <col class="mkt-cr-col-score">
-                                    <col class="mkt-cr-col-ah">
-                                    <col class="mkt-cr-col-stats">
-                                    <col class="mkt-cr-col-col3">
-                                    <col class="mkt-cr-col-mov">
-                                </colgroup>
-                                ${theadHtml}
-                                <tbody>
-                                    ${buildMatchRowHtml(p.lRes, homeName, 'home', p.rival)}
-                                    ${buildMatchRowHtml(p.rRes, awayName, 'away', p.rival)}
-                                </tbody>
-                            </table>
-                        </div>
-                        <aside class="mkt-cr-pair-right ${vCls}" title="${escHtml(p.rival)}: ${escHtml(vTxt)} (${escHtml(p.reasonTxt)})">
-                            <div class="mkt-cr-benef-top">
-                                <span class="mkt-cr-benef-rival" title="${escHtml(p.rival)}">#${idx + 1} · ${escHtml(p.rival)}</span>
+                    <div class="mkt-cr-pair-3col">
+                        <div class="mkt-cr-col-team-box is-home">${buildMatchCellTableHtml(p.lRes, homeName, 'home', p.rival, idx === 0)}</div>
+                        <div class="mkt-cr-col-team-box is-away">${buildMatchCellTableHtml(p.rRes, awayName, 'away', p.rival, idx === 0)}</div>
+                        <aside class="mkt-cr-pair-right ${vCls}${hasAhOnly ? ' has-ah-only' : ''}" title="${escHtml(fullSideTip)}">
+                            <div class="mkt-cr-benef-only">
+                                <span class="mkt-cr-benef-badge ${vCls}">${escHtml(vTxt)}</span>
+                                ${ahOnlyHtml}
+                            </div>
+                            <div class="mkt-cr-benef-foot">
                                 <span class="mkt-cr-vflag ${vFlagCls}" title="${escHtml(vFlagTip)}">${vFlagTxt}</span>
+                                <button type="button" class="mkt-cr-cmp-pair-btn" data-mkt-cr-cmp-pair="1" title="Comparar Tiros y Ataques Peligrosos lado a lado"><i class="fa-solid fa-scale-balanced me-1"></i>Comparar</button>
                             </div>
-                            <span class="mkt-cr-benef-label">Beneficiado</span>
-                            <span class="mkt-cr-benef-badge ${vCls}">${escHtml(vTxt)}</span>
-                            <span class="mkt-cr-benef-reason">${escHtml(p.reasonTxt)}</span>
-                            <div class="mkt-cr-benef-meta">
-                                ${adjSub}
-                                ${goalsFoot}
-                            </div>
-                            <button type="button" class="mkt-cr-cmp-pair-btn" data-mkt-cr-cmp-pair="1" title="Ver ficha reducida de stats lado a lado y quién mejora"><i class="fa-solid fa-scale-balanced me-1"></i>Comparar Stats</button>
                         </aside>
                     </div>
                     <div class="mkt-cr-cmp-drawer" data-mkt-cr-cmp-drawer="1" hidden></div>
@@ -3577,8 +3672,14 @@
 
         const headPills = [];
         if (commonAh.leftBetter > 0) headPills.push(`<span class="mkt-cr-hpill is-home">▲ ${commonAh.leftBetter} ${escHtml(homeShort)}</span>`);
-        if (commonAh.equal > 0) headPills.push(`<span class="mkt-cr-hpill is-eq">● ${commonAh.equal} Ig</span>`);
+        if (commonAh.equal > 0) headPills.push(`<span class="mkt-cr-hpill is-eq">● ${commonAh.equal} Ninguno</span>`);
         if (commonAh.rightBetter > 0) headPills.push(`<span class="mkt-cr-hpill is-away">▼ ${commonAh.rightBetter} ${escHtml(awayShort)}</span>`);
+        if (((commonAh.ahOnlyLeft || 0) + (commonAh.ahOnlyRight || 0)) > 0) {
+            const parts = [];
+            if (commonAh.ahOnlyLeft > 0) parts.push(`${commonAh.ahOnlyLeft} ${escHtml(homeShort)}`);
+            if (commonAh.ahOnlyRight > 0) parts.push(`${commonAh.ahOnlyRight} ${escHtml(awayShort)}`);
+            headPills.push(`<span class="mkt-cr-hpill is-ah-only" title="Pares donde el resultado fue igual (Ninguno) pero uno llevó mejor hándicap">⚖️ Solo AH: ${parts.join(' / ')}</span>`);
+        }
         if (commonAh.exigGap !== null) {
             const dCls = commonAh.exigGap >= 0.30 ? 'is-home' : (commonAh.exigGap <= -0.30 ? 'is-away' : 'is-eq');
             headPills.push(`<span class="mkt-cr-hpill ${dCls}" title="Diferencia media de línea AH ajustada por localía">ΔAH aj. ${escHtml(fmtSigned(commonAh.exigGap))}g</span>`);
@@ -3594,16 +3695,23 @@
                     <div class="mkt-cr-head-left">
                         <span class="mkt-cr-title">🤝 Rivales comunes · Regla de 3</span>
                         <span class="mkt-cr-count">${commonAh.count}</span>
-                        <span class="mkt-cr-head-sub">Beneficiado al lado:</span>
                         <div class="mkt-cr-hpills">${headPills.join('')}</div>
                     </div>
                     <div class="mkt-cr-head-right">
                         <button type="button" class="mkt-cr-cmp-all-btn" data-mkt-cr-cmp-all="1" title="Abrir comparativa de stats 3 columnas en todos los rivales comunes"><i class="fa-solid fa-scale-balanced me-1"></i>Comparar Stats</button>
                         <button type="button" class="mkt-cr-bulk-stats-btn" data-mkt-cr-bulk-stats="1" title="Desplegar o cerrar las Stats de todos los partidos de rivales comunes"><i class="fa-solid fa-chart-simple me-1"></i>Stats todos</button>
-                        <button type="button" class="mkt-cr-toggle-btn" data-mkt-cr-toggle="1" aria-expanded="true">Ocultar ▴</button>
+                        <label class="mkt-cr-toggle-cb-wrap${initiallyOpen ? ' is-checked' : ''}" title="Marcar para desplegar la tabla de Rivales comunes · Regla de 3">
+                            <input type="checkbox" class="mkt-cr-toggle-cb" data-mkt-cr-toggle="1"${initiallyOpen ? ' checked' : ''}>
+                            <span>Mostrar</span>
+                        </label>
                     </div>
                 </div>
-                <div class="mkt-cr-body" data-mkt-cr-body="1">
+                <div class="mkt-cr-body" data-mkt-cr-body="1"${initiallyOpen ? '' : ' hidden'}>
+                    <div class="mkt-cr-3col-head">
+                        <div class="mkt-cr-3col-th is-home"><span class="mkt-cr-side-tag is-home">LOC</span> ${escHtml(homeShort)} <small>(${commonAh.leftCover}/${commonAh.leftValid} AH)</small></div>
+                        <div class="mkt-cr-3col-th is-away"><span class="mkt-cr-side-tag is-away">VIS</span> ${escHtml(awayShort)} <small>(${commonAh.rightCover}/${commonAh.rightValid} AH)</small></div>
+                        <div class="mkt-cr-3col-th is-r3">Beneficiado</div>
+                    </div>
                     ${pairCardsHtml}
                 </div>
             </div>
@@ -3764,12 +3872,16 @@
             ? `<span class="mkt-mini-pill ${hasContraRule ? 'is-contra-mini' : 'is-direct-mini'}" title="${escHtml(triggeredRules.map(r => r.title).join(' | '))}">${hasContraRule ? '⚡' : '🎯'} ${triggeredRules.length} ${triggeredRules.length === 1 ? 'regla' : 'reglas'}</span>`
             : '';
 
-        const commonRivalsSectionHtml = renderCompactCommonRivalsSectionHtml(commonAh, homeName, awayName, targetOuRaw, {
-            targetAhRaw,
-            parentMatchId: meta.parentMatchId || '',
-            isFichaCompleta: Boolean(meta.isFichaCompleta),
-            isNeutralVenue: Boolean(meta.isNeutralVenue),
-        });
+        const includeCommonRivals = meta.includeCommonRivals !== false;
+        const commonRivalsSectionHtml = includeCommonRivals
+            ? renderCompactCommonRivalsSectionHtml(commonAh, homeName, awayName, targetOuRaw, {
+                targetAhRaw,
+                parentMatchId: meta.parentMatchId || '',
+                isFichaCompleta: Boolean(meta.isFichaCompleta),
+                isNeutralVenue: Boolean(meta.isNeutralVenue),
+                initiallyOpen: Boolean(meta.initiallyOpen),
+            })
+            : '';
 
         return `
             <div class="mkt-exec-board${boardExpanded ? '' : ' is-collapsed'}">
@@ -4321,6 +4433,37 @@
         return visibleRows.map(tr => parseDomMatchRow(tr, defaultRole, ouCache, ouUnavailable));
     }
 
+    function applyDateGapCut(rows, maxGapDays = null) {
+        const list = Array.isArray(rows) ? rows.slice() : [];
+        if (list.length <= 1) return list;
+        const limitDays = (Number.isFinite(maxGapDays) && maxGapDays > 0)
+            ? maxGapDays
+            : (Number(global.HISTORY_DATE_GAP_MAX_DAYS) || 45);
+        const maxGapMs = limitDays * 86400000;
+        const decorated = list.map((r, idx) => ({
+            r,
+            idx,
+            ms: parseDateToMs(r?.rawDate || r?.date || ''),
+        }));
+        decorated.sort((a, b) => {
+            if (a.ms !== null && b.ms !== null && a.ms !== b.ms) return b.ms - a.ms;
+            if (a.ms !== null && b.ms === null) return -1;
+            if (a.ms === null && b.ms !== null) return 1;
+            return a.idx - b.idx;
+        });
+        let prevMs = null;
+        const kept = [];
+        for (let i = 0; i < decorated.length; i += 1) {
+            const item = decorated[i];
+            if (prevMs !== null && item.ms !== null && Math.abs(prevMs - item.ms) > maxGapMs) {
+                break;
+            }
+            if (item.ms !== null) prevMs = item.ms;
+            kept.push(item.r);
+        }
+        return kept;
+    }
+
     function extractCommonPoolRowsFromCard(cardEl, ouCache = {}, ouUnavailable = {}) {
         if (!cardEl) return [];
         const defaultRole = cardEl.getAttribute('data-default-role') || 'home';
@@ -4329,6 +4472,7 @@
         const onlyLeague = leagueCb ? Boolean(leagueCb.checked) : false;
         const noObsCb = panel ? panel.querySelector('.pre-filter-no-obsolete') : null;
         const hideObsolete = noObsCb ? Boolean(noObsCb.checked) : true;
+        const showDateGap = cardEl.getAttribute('data-show-date-gap') === '1';
 
         const allRows = Array.from(cardEl.querySelectorAll('tr.pre-context-row'));
         const out = [];
@@ -4344,7 +4488,7 @@
             seen.add(dedupKey);
             out.push(parsed);
         });
-        return out;
+        return showDateGap ? out : applyDateGapCut(out);
     }
 
     function collectMatching(scope, selector) {
@@ -4471,25 +4615,58 @@
                 isFirstMoment && panel ? panel.getAttribute('data-current-ah') : ''
             );
             const teamCards = Array.from(momentEl.querySelectorAll('.pre-context-team'));
+            let crSlot = momentEl.querySelector(':scope > [data-mkt-cr-bottom-slot="1"]');
             if (teamCards.length < 2) {
                 vSlot.style.display = 'none';
+                if (crSlot) {
+                    crSlot.innerHTML = '';
+                    crSlot.style.display = 'none';
+                }
                 return;
             }
             const leftRows = extractVisibleRowsFromCard(teamCards[0], ouCache, ouUnavailable);
             const rightRows = extractVisibleRowsFromCard(teamCards[1], ouCache, ouUnavailable);
             const commonLeftRows = extractCommonPoolRowsFromCard(teamCards[0], ouCache, ouUnavailable);
             const commonRightRows = extractCommonPoolRowsFromCard(teamCards[1], ouCache, ouUnavailable);
+            const homeName = vSlot.getAttribute('data-home-name') || 'Local';
+            const awayName = vSlot.getAttribute('data-away-name') || 'Visitante';
             const html = renderMatchMarketBoardHtml(leftRows, rightRows, targetOu, targetAh, {
-                homeName: vSlot.getAttribute('data-home-name') || 'Local',
-                awayName: vSlot.getAttribute('data-away-name') || 'Visitante',
+                homeName,
+                awayName,
                 parentMatchId: isFirstMoment ? pMid : '',
                 ouCache,
                 ouUnavailable,
                 commonLeftRows,
                 commonRightRows,
+                includeCommonRivals: false,
             });
             vSlot.innerHTML = html;
             vSlot.style.display = html ? 'block' : 'none';
+
+            if (!crSlot) {
+                crSlot = document.createElement('div');
+                crSlot.className = 'mkt-cr-bottom-slot';
+                crSlot.setAttribute('data-mkt-cr-bottom-slot', '1');
+                const anchorAfter = momentEl.querySelector(':scope > .pre-context-content-grid, :scope > .pre-context-team-scroll');
+                const compareBox = momentEl.querySelector(':scope > .pre-context-compare-combined-container');
+                if (anchorAfter && anchorAfter.parentNode === momentEl) {
+                    anchorAfter.insertAdjacentElement('afterend', crSlot);
+                } else if (compareBox && compareBox.parentNode === momentEl) {
+                    momentEl.insertBefore(crSlot, compareBox);
+                } else {
+                    momentEl.appendChild(crSlot);
+                }
+            }
+            const wasCrOpen = Boolean(crSlot.querySelector('input[data-mkt-cr-toggle]')?.checked);
+            const commonAhBottom = findVisibleCommonRivalsAh(commonLeftRows, commonRightRows, true, false);
+            const crHtml = renderCompactCommonRivalsSectionHtml(commonAhBottom, homeName, awayName, targetOu, {
+                targetAhRaw: targetAh,
+                parentMatchId: isFirstMoment ? pMid : '',
+                isFichaCompleta: false,
+                initiallyOpen: wasCrOpen,
+            });
+            crSlot.innerHTML = crHtml;
+            crSlot.style.display = crHtml ? 'block' : 'none';
         });
 
         // 3. Comparativa unificada en paralelo (Modal e Inline)
@@ -4605,6 +4782,7 @@
         buildVsRivalOuBadgesHtml,
         extractVisibleRowsFromCard,
         extractCommonPoolRowsFromCard,
+        applyDateGapCut,
         extractLatestMatchSignal,
         extractRecentH2hInfo,
         getMissingH2hOuMatchIds,
