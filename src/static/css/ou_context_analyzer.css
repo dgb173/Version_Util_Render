@@ -953,3 +953,610 @@ body[data-market-lens="ah"] th.th-col-ah {
     border: 1px solid rgba(15, 23, 42, .14);
     color: #0f172a;
 }
+
+/* --------------------------------------------------------------------------
+   4. Modo minimizado Lectura Rápida (.mkt-exec-board.is-collapsed) + Mini-pills
+   -------------------------------------------------------------------------- */
+.mkt-exec-board.is-collapsed {
+    gap: 0;
+    padding: 6px 10px;
+}
+
+.mkt-exec-board.is-collapsed .mkt-exec-grid,
+.mkt-exec-board.is-collapsed .mkt-rules-strip {
+    display: none !important;
+}
+
+.mkt-exec-board.is-collapsed .mkt-lens-bar {
+    padding: 4px 8px;
+    border-color: #dbeafe;
+    background: #f8fafc;
+}
+
+.mkt-mini-summary-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.mkt-mini-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: .69rem;
+    font-weight: 800;
+    line-height: 1.25;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.mkt-mini-pill.is-strong-home {
+    background: #dbeafe;
+    border-color: #60a5fa;
+    color: #1e40af;
+}
+.mkt-mini-pill.is-home {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+.mkt-mini-pill.is-strong-away {
+    background: #ccfbf1;
+    border-color: #2dd4bf;
+    color: #115e59;
+}
+.mkt-mini-pill.is-away {
+    background: #f0fdfa;
+    border-color: #5eead4;
+    color: #0f766e;
+}
+.mkt-mini-pill.is-strong-over {
+    background: #dcfce7;
+    border-color: #4ade80;
+    color: #166534;
+}
+.mkt-mini-pill.is-over {
+    background: #f0fdf4;
+    border-color: #86efac;
+    color: #15803d;
+}
+.mkt-mini-pill.is-strong-under {
+    background: #ffe4e6;
+    border-color: #fb7185;
+    color: #9f1239;
+}
+.mkt-mini-pill.is-under {
+    background: #fff7ed;
+    border-color: #fdba74;
+    color: #c2410c;
+}
+.mkt-mini-pill.is-neutral,
+.mkt-mini-pill.is-low-sample {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+.mkt-mini-pill.is-contra-mini {
+    background: #fef3c7;
+    border-color: #f59e0b;
+    color: #92400e;
+}
+.mkt-mini-pill.is-direct-mini {
+    background: #dcfce7;
+    border-color: #22c55e;
+    color: #166534;
+}
+
+.mkt-lens-right-tools {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.mkt-board-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: .69rem;
+    font-weight: 800;
+    cursor: pointer;
+    line-height: 1.3;
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+    white-space: nowrap;
+}
+
+.mkt-board-toggle-btn:hover {
+    background: #eff6ff;
+    border-color: #60a5fa;
+    color: #1d4ed8;
+}
+
+/* --------------------------------------------------------------------------
+   5. Sección compacta Rivales Comunes · Regla de 3 (.mkt-cr-*)
+   -------------------------------------------------------------------------- */
+.mkt-cr-box {
+    margin-top: 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+}
+
+.mkt-cr-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    padding: 5px 10px;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.mkt-cr-head-left {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.mkt-cr-head-right {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.mkt-cr-title {
+    font-size: .70rem;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #0f172a;
+    white-space: nowrap;
+}
+
+.mkt-cr-count {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #1e293b;
+    font-size: .65rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.mkt-cr-hpills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.mkt-cr-hpill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: .66rem;
+    font-weight: 800;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    white-space: nowrap;
+}
+
+.mkt-cr-hpill.is-home,
+.mkt-cr-hpill.is-strong-home {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+.mkt-cr-hpill.is-away,
+.mkt-cr-hpill.is-strong-away {
+    background: #f0fdfa;
+    border-color: #5eead4;
+    color: #0f766e;
+}
+.mkt-cr-hpill.is-equal,
+.mkt-cr-hpill.is-neutral,
+.mkt-cr-hpill.is-empty {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+.mkt-cr-hpill.is-over,
+.mkt-cr-hpill.is-ok {
+    background: #f0fdf4;
+    border-color: #86efac;
+    color: #15803d;
+}
+.mkt-cr-hpill.is-under,
+.mkt-cr-hpill.is-contra {
+    background: #fff7ed;
+    border-color: #fdba74;
+    color: #c2410c;
+}
+
+.mkt-cr-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: .66rem;
+    font-weight: 800;
+    cursor: pointer;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.mkt-cr-toggle-btn:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+
+.mkt-cr-body {
+    width: 100%;
+    overflow-x: auto;
+}
+.mkt-cr-body[hidden] {
+    display: none !important;
+}
+
+.mkt-cr-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .70rem;
+    line-height: 1.25;
+}
+
+.mkt-cr-table thead th {
+    padding: 4px 7px;
+    background: #f1f5f9;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: .63rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: #475569;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.mkt-cr-table tbody tr {
+    border-bottom: 1px solid #eef2f7;
+}
+.mkt-cr-table tbody tr:last-child {
+    border-bottom: 0;
+}
+.mkt-cr-table tbody tr:nth-child(even) {
+    background: #fafcff;
+}
+
+.mkt-cr-table tbody td {
+    padding: 4px 7px;
+    vertical-align: middle;
+}
+
+.mkt-cr-td-rival {
+    width: 18%;
+    min-width: 115px;
+}
+
+.mkt-cr-idx {
+    display: inline-block;
+    min-width: 14px;
+    font-size: .62rem;
+    font-weight: 800;
+    color: #64748b;
+    margin-right: 3px;
+}
+
+.mkt-cr-rname {
+    font-weight: 800;
+    color: #0f172a;
+    word-break: break-word;
+}
+
+.mkt-cr-td-team {
+    width: 28%;
+}
+
+.mkt-cr-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 5px;
+}
+
+.mkt-cr-venue {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: .62rem;
+    font-weight: 900;
+    line-height: 1.35;
+}
+.mkt-cr-venue.is-h {
+    background: #dbeafe;
+    color: #1e40af;
+    border: 1px solid #93c5fd;
+}
+.mkt-cr-venue.is-v {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+}
+
+.mkt-cr-date {
+    font-size: .64rem;
+    font-weight: 700;
+    color: #64748b;
+    white-space: nowrap;
+}
+
+.mkt-cr-score {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-weight: 900;
+    font-size: .69rem;
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    white-space: nowrap;
+}
+.mkt-cr-score.is-W,
+.mkt-cr-score.is-w {
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #166534;
+}
+.mkt-cr-score.is-D,
+.mkt-cr-score.is-d {
+    background: #fef9c3;
+    border-color: #fde047;
+    color: #854d0e;
+}
+.mkt-cr-score.is-L,
+.mkt-cr-score.is-l {
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #991b1b;
+}
+
+.mkt-cr-ou,
+.mkt-cr-ah {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: .63rem;
+    font-weight: 800;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    white-space: nowrap;
+}
+
+.mkt-cr-ou.is-over,
+.mkt-cr-ou.is-O {
+    background: #f0fdf4;
+    border-color: #86efac;
+    color: #15803d;
+}
+.mkt-cr-ou.is-under,
+.mkt-cr-ou.is-U {
+    background: #fff7ed;
+    border-color: #fdba74;
+    color: #c2410c;
+}
+.mkt-cr-ou.is-push,
+.mkt-cr-ou.is-P {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+.mkt-cr-ah.is-cover,
+.mkt-cr-ah.is-win,
+.mkt-cr-ah.is-W {
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #166534;
+}
+.mkt-cr-ah.is-nocover,
+.mkt-cr-ah.is-no-cover,
+.mkt-cr-ah.is-loss,
+.mkt-cr-ah.is-L {
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #991b1b;
+}
+.mkt-cr-ah.is-push,
+.mkt-cr-ah.is-P {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+.mkt-cr-td-r3 {
+    width: 26%;
+}
+
+.mkt-cr-r3-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 5px;
+}
+
+.mkt-cr-verdict {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: .64rem;
+    font-weight: 900;
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9;
+    color: #334155;
+    white-space: nowrap;
+}
+.mkt-cr-verdict.is-home,
+.mkt-cr-verdict.is-strong-home {
+    background: #dbeafe;
+    border-color: #60a5fa;
+    color: #1e40af;
+}
+.mkt-cr-verdict.is-away,
+.mkt-cr-verdict.is-strong-away {
+    background: #ccfbf1;
+    border-color: #2dd4bf;
+    color: #115e59;
+}
+.mkt-cr-verdict.is-equal,
+.mkt-cr-verdict.is-neutral,
+.mkt-cr-verdict.is-empty {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+.mkt-cr-reason {
+    font-size: .64rem;
+    font-weight: 700;
+    color: #475569;
+}
+
+.mkt-cr-vflag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: .59rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.mkt-cr-vflag.is-same-venue {
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #86efac;
+}
+.mkt-cr-vflag.is-diff-venue {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.mkt-cr-ou-mini {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: .60rem;
+    font-weight: 800;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #475569;
+    white-space: nowrap;
+}
+.mkt-cr-ou-mini.is-over {
+    background: #f0fdf4;
+    border-color: #86efac;
+    color: #15803d;
+}
+.mkt-cr-ou-mini.is-under {
+    background: #fff7ed;
+    border-color: #fdba74;
+    color: #c2410c;
+}
+
+/* --------------------------------------------------------------------------
+   6. Compactación vertical suave del panel grande de Rivales Comunes (.cr-panel)
+   -------------------------------------------------------------------------- */
+.cr-panel .cr-head {
+    padding: 6px 10px !important;
+    min-height: 0 !important;
+}
+
+.cr-panel .cr-table thead th {
+    padding: 4px 6px !important;
+    font-size: .66rem !important;
+}
+
+.cr-panel .cr-table tbody tr.cr-row td {
+    padding: 4px 6px !important;
+    font-size: .72rem !important;
+    line-height: 1.25 !important;
+}
+
+.cr-panel .cr-match-cell {
+    gap: 3px !important;
+    padding: 2px 0 !important;
+}
+
+.cr-panel .cr-score-pill {
+    padding: 1px 5px !important;
+    font-size: .71rem !important;
+    line-height: 1.2 !important;
+}
+
+.cr-panel .cr-col3-box {
+    padding: 3px 5px !important;
+    gap: 2px !important;
+    font-size: .67rem !important;
+}
+
+/* Responsive ajustes compactos */
+@media (max-width: 768px) {
+    .mkt-lens-bar {
+        padding: 5px 8px;
+    }
+    .mkt-lens-right-tools {
+        width: 100%;
+        justify-content: space-between;
+        margin-left: 0;
+    }
+    .mkt-cr-head {
+        padding: 5px 8px;
+    }
+    .mkt-cr-table {
+        font-size: .66rem;
+    }
+    .mkt-cr-table thead th,
+    .mkt-cr-table tbody td {
+        padding: 4px 5px;
+    }
+    .mkt-cr-td-rival {
+        min-width: 90px;
+    }
+}

@@ -10,6 +10,7 @@
     'use strict';
 
     const LENS_STORAGE_KEY = 'ng_ctx_market_lens';
+    const BOARD_EXPANDED_KEY = 'ng_ctx_board_expanded';
     const VALID_LENSES = new Set(['all', 'ah', 'ou']);
 
     function escHtml(value) {
@@ -174,6 +175,38 @@
         return applyMarketLensToDom(cleanLens);
     }
 
+    function isBoardExpanded() {
+        try {
+            return global.localStorage ? global.localStorage.getItem(BOARD_EXPANDED_KEY) === '1' : false;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function applyBoardExpandedToDom(expanded) {
+        const isOpen = Boolean(expanded);
+        if (typeof document !== 'undefined') {
+            document.querySelectorAll('.mkt-exec-board').forEach(board => {
+                board.classList.toggle('is-collapsed', !isOpen);
+            });
+            document.querySelectorAll('[data-mkt-board-toggle]').forEach(btn => {
+                btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                btn.textContent = isOpen ? 'Minimizar ▴' : 'Expandir ▾';
+            });
+        }
+        return isOpen;
+    }
+
+    function setBoardExpanded(flag) {
+        const isOpen = Boolean(flag);
+        try {
+            if (global.localStorage) {
+                global.localStorage.setItem(BOARD_EXPANDED_KEY, isOpen ? '1' : '0');
+            }
+        } catch (_) {}
+        return applyBoardExpandedToDom(isOpen);
+    }
+
     function renderLensSwitchHtml(activeLens) {
         const lens = normalizeLens(activeLens || getMarketLens());
         const opts = [
@@ -213,6 +246,33 @@
                 ev.preventDefault();
                 ev.stopPropagation();
                 setMarketLens(lensBtn.getAttribute('data-market-lens-btn'));
+                return;
+            }
+
+            const boardToggleBtn = ev.target && typeof ev.target.closest === 'function'
+                ? ev.target.closest('[data-mkt-board-toggle]')
+                : null;
+            if (boardToggleBtn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                setBoardExpanded(!isBoardExpanded());
+                return;
+            }
+
+            const crToggleBtn = ev.target && typeof ev.target.closest === 'function'
+                ? ev.target.closest('[data-mkt-cr-toggle]')
+                : null;
+            if (crToggleBtn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const box = crToggleBtn.closest('.mkt-cr-box');
+                const body = box ? box.querySelector('[data-mkt-cr-body="1"]') : null;
+                if (!body) return;
+                const willOpen = body.hasAttribute('hidden');
+                if (willOpen) body.removeAttribute('hidden');
+                else body.setAttribute('hidden', '');
+                crToggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+                crToggleBtn.textContent = willOpen ? 'Ocultar ▴' : 'Ver ▾';
                 return;
             }
 
@@ -1238,23 +1298,97 @@
     }
 
     function findVisibleCommonRivalsAh(leftRows, rightRows, leftDefaultHome = true, rightDefaultHome = false) {
-        const leftMap = new Map();
-        (Array.isArray(leftRows) ? leftRows : []).forEach(r => {
-            const key = normRivalKey(r?.rival);
-            if (!key || leftMap.has(key)) return;
-            leftMap.set(key, r);
-        });
+        const evalRow = (row, fallbackHome) => {
+            const isHome = row?.teamIsHome !== undefined ? Boolean(row.teamIsHome) : fallbackHome;
+            const sc = parseScorePair(row?.score);
+            if (!sc) return null;
+            const gf = isHome ? sc.home : sc.away;
+            const ga = isHome ? sc.away : sc.home;
+            const wdl = gf > ga ? 'W' : (gf < ga ? 'L' : 'D');
+            const wdlRank = wdl === 'W' ? 2 : (wdl === 'D' ? 1 : 0);
+            const ahRaw = pickValidAh(row?.ah);
+            const ahNum = parseAhNum(ahRaw);
+            const exig = ahNum !== null ? (isHome ? ahNum : -ahNum) : null;
+            const ahEv = evalAhOutcome(gf, ga, exig);
+            const ouRaw = pickValidOu(row?.ou);
+            const ouEv = evalOuOutcome(row?.score, ouRaw);
+            const dateStr = String(row?.date || '').trim();
+            const dateMs = parseDateToMs(dateStr);
+            return {
+                rival: String(row?.rival || '').trim(),
+                score: String(row?.score || `${sc.home}:${sc.away}`).trim(),
+                totalGoals: sc.home + sc.away,
+                gf,
+                ga,
+                isHome,
+                wdl,
+                wdlRank,
+                ahRaw,
+                ahNum,
+                exig,
+                ahEv,
+                ouRaw,
+                ouEv,
+                date: dateStr,
+                shortDate: formatShortDateStr(dateStr),
+                dateMs,
+                matchId: String(row?.matchId || '').replace(/\D/g, ''),
+            };
+        };
 
-        const pairs = [];
-        const seen = new Set();
-        (Array.isArray(rightRows) ? rightRows : []).forEach(r => {
-            const key = normRivalKey(r?.rival);
-            if (!key || seen.has(key) || !leftMap.has(key)) return;
-            seen.add(key);
-            pairs.push({
-                rival: r.rival || leftMap.get(key).rival || key,
-                left: leftMap.get(key),
-                right: r,
+        const groupByRival = (rows, fallbackHome) => {
+            const map = new Map();
+            (Array.isArray(rows) ? rows : []).forEach((r, idx) => {
+                const key = normRivalKey(r?.rival);
+                if (!key) return;
+                const ev = evalRow(r, fallbackHome);
+                if (!ev) return;
+                ev._idx = idx;
+                if (!map.has(key)) map.set(key, []);
+                const arr = map.get(key);
+                const dup = arr.some(x => x.date === ev.date && x.score === ev.score && x.isHome === ev.isHome);
+                if (!dup) arr.push(ev);
+            });
+            map.forEach(arr => {
+                arr.sort((a, b) => {
+                    if (a.dateMs !== null && b.dateMs !== null && a.dateMs !== b.dateMs) {
+                        return b.dateMs - a.dateMs;
+                    }
+                    if (a.dateMs !== null && b.dateMs === null) return -1;
+                    if (a.dateMs === null && b.dateMs !== null) return 1;
+                    return a._idx - b._idx;
+                });
+            });
+            return map;
+        };
+
+        const leftMap = groupByRival(leftRows, leftDefaultHome);
+        const rightMap = groupByRival(rightRows, rightDefaultHome);
+
+        const rawPairs = [];
+        rightMap.forEach((rList, key) => {
+            if (!leftMap.has(key)) return;
+            const lList = leftMap.get(key);
+
+            let bestSame = null;
+            let bestScore = Infinity;
+            for (let i = 0; i < lList.length; i += 1) {
+                for (let j = 0; j < rList.length; j += 1) {
+                    if (lList[i].isHome === rList[j].isHome) {
+                        const rank = Math.max(i, j) * 100 + (i + j);
+                        if (rank < bestScore) {
+                            bestScore = rank;
+                            bestSame = { lRes: lList[i], rRes: rList[j] };
+                        }
+                    }
+                }
+            }
+            const chosen = bestSame || { lRes: lList[0], rRes: rList[0] };
+            rawPairs.push({
+                key,
+                rival: chosen.rRes.rival || chosen.lRes.rival || key,
+                lRes: chosen.lRes,
+                rRes: chosen.rRes,
             });
         });
 
@@ -1266,63 +1400,109 @@
         let leftValid = 0;
         let rightValid = 0;
 
-        const evalRow = (row, fallbackHome) => {
-            const isHome = row?.teamIsHome !== undefined ? Boolean(row.teamIsHome) : fallbackHome;
-            const sc = parseScorePair(row?.score);
-            if (!sc) return null;
-            const gf = isHome ? sc.home : sc.away;
-            const ga = isHome ? sc.away : sc.home;
-            const wdl = gf > ga ? 'W' : (gf < ga ? 'L' : 'D');
-            const wdlRank = wdl === 'W' ? 2 : (wdl === 'D' ? 1 : 0);
-            const ahNum = parseAhNum(row?.ah);
-            const exig = ahNum !== null ? (isHome ? ahNum : -ahNum) : null;
-            const ahEv = evalAhOutcome(gf, ga, exig);
-            return { gf, ga, wdl, wdlRank, exig, ahEv };
-        };
-
-        const exigDiffs = [];
+        const adjExigDiffs = [];
+        const rawExigDiffs = [];
         const gdDiffs = [];
         const resDiffs = [];
+        const pairs = [];
 
-        pairs.forEach(p => {
-            const lRes = evalRow(p.left, leftDefaultHome);
-            const rRes = evalRow(p.right, rightDefaultHome);
-            if (lRes && lRes.ahEv.valid) {
+        rawPairs.forEach(p => {
+            const lRes = p.lRes;
+            const rRes = p.rRes;
+            if (lRes.ahEv.valid) {
                 leftValid += 1;
                 if (lRes.ahEv.isCover) leftCover += 1;
             }
-            if (rRes && rRes.ahEv.valid) {
+            if (rRes.ahEv.valid) {
                 rightValid += 1;
                 if (rRes.ahEv.isCover) rightCover += 1;
             }
-            if (!lRes || !rRes) return;
 
+            const sameVenue = lRes.isHome === rRes.isHome;
             const lGd = lRes.gf - lRes.ga;
             const rGd = rRes.gf - rRes.ga;
-            gdDiffs.push(lGd - rGd);
+            const gdDiff = lGd - rGd;
+            gdDiffs.push(gdDiff);
+
+            let rawExigDiff = null;
+            let adjExigDiff = null;
             if (lRes.exig !== null && rRes.exig !== null) {
-                exigDiffs.push(lRes.exig - rRes.exig);
-                resDiffs.push((lGd - lRes.exig) - (rGd - rRes.exig));
+                rawExigDiff = Math.round((lRes.exig - rRes.exig) * 100) / 100;
+                const lAdjEx = lRes.exig - (lRes.isHome ? 0.25 : -0.25);
+                const rAdjEx = rRes.exig - (rRes.isHome ? 0.25 : -0.25);
+                adjExigDiff = Math.round((lAdjEx - rAdjEx) * 100) / 100;
+                rawExigDiffs.push(rawExigDiff);
+                adjExigDiffs.push(adjExigDiff);
             }
 
-            if (lRes.wdlRank !== rRes.wdlRank) {
-                if (lRes.wdlRank > rRes.wdlRank) leftBetter += 1;
-                else rightBetter += 1;
-            } else if (lRes.ahEv.valid && rRes.ahEv.valid) {
-                if (lRes.ahEv.ahRank > rRes.ahEv.ahRank) leftBetter += 1;
-                else if (lRes.ahEv.ahRank < rRes.ahEv.ahRank) rightBetter += 1;
-                else equal += 1;
-            } else {
-                if (lGd > rGd) leftBetter += 1;
-                else if (lGd < rGd) rightBetter += 1;
-                else equal += 1;
+            const resDiff = (lRes.ahEv.valid && rRes.ahEv.valid)
+                ? Math.round((lRes.ahEv.margin - rRes.ahEv.margin) * 100) / 100
+                : null;
+            if (resDiff !== null) {
+                resDiffs.push(resDiff);
             }
+
+            let winnerSide = 'equal';
+            let reasonTxt = 'Parejo';
+            if (resDiff !== null && Math.abs(resDiff) >= 0.45) {
+                winnerSide = resDiff > 0 ? 'home' : 'away';
+                reasonTxt = `+${fmtAvg(Math.abs(resDiff))}g vs lín.`;
+            } else if (sameVenue) {
+                if (gdDiff !== 0) {
+                    winnerSide = gdDiff > 0 ? 'home' : 'away';
+                    reasonTxt = `+${Math.abs(gdDiff)}g dif.`;
+                } else if (adjExigDiff !== null && Math.abs(adjExigDiff) >= 0.50) {
+                    winnerSide = adjExigDiff > 0 ? 'home' : 'away';
+                    reasonTxt = `+${fmtAvg(Math.abs(adjExigDiff))}g rango`;
+                } else if (lRes.wdlRank !== rRes.wdlRank) {
+                    winnerSide = lRes.wdlRank > rRes.wdlRank ? 'home' : 'away';
+                    reasonTxt = 'Mejor res.';
+                }
+            } else {
+                if (adjExigDiff !== null && Math.abs(adjExigDiff) >= 0.50) {
+                    winnerSide = adjExigDiff > 0 ? 'home' : 'away';
+                    reasonTxt = `+${fmtAvg(Math.abs(adjExigDiff))}g aj.`;
+                } else if (lRes.wdlRank !== rRes.wdlRank) {
+                    winnerSide = lRes.wdlRank > rRes.wdlRank ? 'home' : 'away';
+                    reasonTxt = 'Mejor res.';
+                } else if (gdDiff !== 0) {
+                    winnerSide = gdDiff > 0 ? 'home' : 'away';
+                    reasonTxt = `+${Math.abs(gdDiff)}g dif.`;
+                }
+            }
+
+            if (winnerSide === 'home') leftBetter += 1;
+            else if (winnerSide === 'away') rightBetter += 1;
+            else equal += 1;
+
+            const pairDateMs = Math.max(lRes.dateMs || 0, rRes.dateMs || 0);
+            pairs.push({
+                rival: p.rival,
+                left: lRes,
+                right: rRes,
+                lRes,
+                rRes,
+                sameVenue,
+                gdDiff,
+                rawExigDiff,
+                adjExigDiff,
+                resDiff,
+                winnerSide,
+                reasonTxt,
+                pairDateMs,
+            });
+        });
+
+        pairs.sort((a, b) => {
+            if (a.sameVenue !== b.sameVenue) return a.sameVenue ? -1 : 1;
+            return (b.pairDateMs || 0) - (a.pairDateMs || 0);
         });
 
         const avgArr = arr => (arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 100) / 100 : null);
 
         return {
             count: pairs.length,
+            pairs,
             leftBetter,
             rightBetter,
             equal,
@@ -1330,7 +1510,9 @@
             rightCover,
             leftValid,
             rightValid,
-            exigGap: avgArr(exigDiffs),
+            exigGap: avgArr(adjExigDiffs),
+            adjExigGap: avgArr(adjExigDiffs),
+            rawExigGap: avgArr(rawExigDiffs),
             gdGap: avgArr(gdDiffs),
             resGap: avgArr(resDiffs),
             rivalNames: pairs.map(p => p.rival).slice(0, 4),
@@ -1867,19 +2049,25 @@
             score5 = overTotal;
         }
         const margin = Math.abs(overTotal - underTotal);
+        const h2hContraOver = Boolean(h2hInfo && h2hInfo.ouEval?.code === 'UNDER');
+        const h2hContraUnder = Boolean(h2hInfo && h2hInfo.ouEval?.code === 'OVER');
 
-        let verdict = { code: 'NEUTRAL', label: '⚖️ NEUTRO', cls: 'is-neutral' };
+        let verdict = { code: 'NEUTRAL', label: '⚖️ NO BET', cls: 'is-neutral' };
         if (totalScored < 3) {
             verdict = { code: 'LOW_SAMPLE', label: '⏳ Muestra corta', cls: 'is-low-sample' };
             score5 = 0;
-        } else if (dir === 'OVER' && score5 >= 4.0 && margin >= 1.5) {
-            verdict = { code: 'STRONG_OVER', label: '🔥 ++OVER', cls: 'is-strong-over' };
-        } else if (dir === 'OVER' && score5 >= 2.5 && margin >= 0.5) {
-            verdict = { code: 'OVER', label: '▲ +OVER', cls: 'is-over' };
-        } else if (dir === 'UNDER' && score5 >= 4.0 && margin >= 1.5) {
-            verdict = { code: 'STRONG_UNDER', label: '❄️ ++UNDER', cls: 'is-strong-under' };
-        } else if (dir === 'UNDER' && score5 >= 2.5 && margin >= 0.5) {
-            verdict = { code: 'UNDER', label: '▼ +UNDER', cls: 'is-under' };
+        } else if (dir === 'OVER') {
+            if ((score5 >= 4.5 && margin >= 2.5) || (score5 >= 4.0 && margin >= 2.0 && !h2hContraOver)) {
+                verdict = { code: 'STRONG_OVER', label: '🔥 ++OVER', cls: 'is-strong-over' };
+            } else if (score5 >= 3.5 && margin >= 1.5) {
+                verdict = { code: 'OVER', label: '▲ +OVER', cls: 'is-over' };
+            }
+        } else if (dir === 'UNDER') {
+            if ((score5 >= 4.5 && margin >= 2.5) || (score5 >= 4.0 && margin >= 2.0 && !h2hContraUnder)) {
+                verdict = { code: 'STRONG_UNDER', label: '❄️ ++UNDER', cls: 'is-strong-under' };
+            } else if (score5 >= 3.5 && margin >= 1.5) {
+                verdict = { code: 'UNDER', label: '▼ +UNDER', cls: 'is-under' };
+            }
         }
 
         const checks = rawChecks.map(c => {
@@ -2277,32 +2465,50 @@
             : `Vis: V${rightAh.wins} E${rightAh.draws} D${rightAh.losses}${absTarget >= 1.0 ? ` (2+g: ${rightAh.win2plus})` : ''}`;
         const winTip = `Factor Cantidad de Victorias (peso ${wWins}pt en ${catKey}): ${hWinTxt} | ${aWinTxt}`;
 
-        // --- Pilar 2: Jerarquía en Rivales Comunes (Línea de mercado + Goles) ---
+        // --- Pilar 2: Jerarquía en Rivales Comunes (Regla de 3 real ajustada por sede) ---
         let comHomePts = 0;
         let comAwayPts = 0;
         let comV1 = 'Sin rivales comunes';
         let comV2 = 'Sin referencia cruzada';
-        let comTip = 'Sin rivales comunes en los partidos visibles';
+        let comTip = 'Sin rivales comunes en la liga';
         if (commonAh && commonAh.count > 0) {
             const exG = commonAh.exigGap;
+            const resG = commonAh.resGap ?? null;
             const gdG = commonAh.gdGap ?? 0;
-            if (exG !== null) {
-                if (exG >= 0.75 || (exG >= 0.40 && gdG >= 0.5)) comHomePts = wCom;
-                else if (exG >= 0.35) comHomePts = wCom * 0.6;
-                else if (exG <= -0.75 || (exG <= -0.40 && gdG <= -0.5)) comAwayPts = wCom;
-                else if (exG <= -0.35) comAwayPts = wCom * 0.6;
-                else if (commonAh.leftBetter > commonAh.rightBetter) comHomePts = wCom * 0.45;
-                else if (commonAh.rightBetter > commonAh.leftBetter) comAwayPts = wCom * 0.45;
+            const hasSameVenuePair = Boolean(commonAh.pairs && commonAh.pairs.some(p => p.sameVenue));
+            const venueBoost = hasSameVenuePair ? 1.0 : 0.85;
+
+            if (resG !== null && Math.abs(resG) >= 0.45) {
+                if (resG >= 0.75 || (resG >= 0.45 && ((exG ?? 0) >= 0 || commonAh.leftBetter > commonAh.rightBetter))) {
+                    comHomePts = wCom * venueBoost;
+                } else if (resG <= -0.75 || (resG <= -0.45 && ((exG ?? 0) <= 0 || commonAh.rightBetter > commonAh.leftBetter))) {
+                    comAwayPts = wCom * venueBoost;
+                } else if (resG >= 0.45) {
+                    comHomePts = wCom * 0.65;
+                } else {
+                    comAwayPts = wCom * 0.65;
+                }
+            } else if (exG !== null) {
+                if (exG >= 0.75 || (exG >= 0.45 && gdG >= 0.5)) comHomePts = wCom * venueBoost;
+                else if (exG >= 0.35) comHomePts = wCom * 0.55;
+                else if (exG <= -0.75 || (exG <= -0.45 && gdG <= -0.5)) comAwayPts = wCom * venueBoost;
+                else if (exG <= -0.35) comAwayPts = wCom * 0.55;
+                else if (commonAh.leftBetter > commonAh.rightBetter) comHomePts = wCom * 0.50;
+                else if (commonAh.rightBetter > commonAh.leftBetter) comAwayPts = wCom * 0.50;
             } else {
-                if (commonAh.leftBetter > commonAh.rightBetter) comHomePts = wCom * 0.6;
-                else if (commonAh.rightBetter > commonAh.leftBetter) comAwayPts = wCom * 0.6;
+                if (commonAh.leftBetter > commonAh.rightBetter) comHomePts = wCom * 0.60;
+                else if (commonAh.rightBetter > commonAh.leftBetter) comAwayPts = wCom * 0.60;
             }
-            const exigPart = exG !== null
-                ? (Math.abs(exG) < 0.15 ? 'Rango parejo' : (exG > 0 ? `Loc +${fmtAvg(exG)}g rango` : `Vis +${fmtAvg(Math.abs(exG))}g rango`))
-                : `${commonAh.count} comunes`;
-            comV1 = `${commonAh.count} com. · ${exigPart}`;
-            comV2 = `Balance: Loc ${commonAh.leftBetter} · Ig ${commonAh.equal} · Vis ${commonAh.rightBetter}`;
-            comTip = `Rivales comunes (${commonAh.rivalNames ? commonAh.rivalNames.join(', ') : commonAh.count}, peso ${wCom}pt): Diferencia media de línea AH ante los mismos rivales = ${fmtSigned(exG)}g · Dif. goles = ${fmtSigned(commonAh.gdGap)}g`;
+
+            let mainGapTxt = `${commonAh.count} comunes`;
+            if (resG !== null && Math.abs(resG) >= 0.30) {
+                mainGapTxt = resG > 0 ? `Loc +${fmtAvg(resG)}g vs lín.` : `Vis +${fmtAvg(Math.abs(resG))}g vs lín.`;
+            } else if (exG !== null) {
+                mainGapTxt = Math.abs(exG) < 0.15 ? 'Rango parejo' : (exG > 0 ? `Loc +${fmtAvg(exG)}g aj.` : `Vis +${fmtAvg(Math.abs(exG))}g aj.`);
+            }
+            comV1 = `${commonAh.count} com. · ${mainGapTxt}`;
+            comV2 = `Regla de 3: Loc ${commonAh.leftBetter} · Ig ${commonAh.equal} · Vis ${commonAh.rightBetter}${hasSameVenuePair ? ' (misma sede)' : ''}`;
+            comTip = `Rivales comunes (${commonAh.rivalNames ? commonAh.rivalNames.join(', ') : commonAh.count}, peso ${wCom}pt): ΔResidual = ${fmtSigned(resG)}g · ΔAH aj. = ${fmtSigned(exG)}g · ΔGoles = ${fmtSigned(commonAh.gdGap)}g`;
         }
 
         // --- Pilar 3: Estatus Habitual vs Línea de Hoy (Detector de Inflación) ---
@@ -2448,18 +2654,44 @@
             estWinPct = Math.min(72, Math.round(Math.max(baseAwayWr + margin * 3.2, bestRuleWr)));
         }
 
-        let verdict = { code: 'NEUTRAL', label: '⚖️ NO BET / PAREJO', cls: 'is-neutral' };
+        const hasValidatedHomeRule = triggeredRules.some(r => r.side === 'HOME');
+        const hasValidatedAwayRule = triggeredRules.some(r => r.side === 'AWAY');
+        const commonBlocksHome = Boolean(commonAh && commonAh.count > 0 && (commonAh.rightBetter > commonAh.leftBetter || (commonAh.resGap !== null && commonAh.resGap <= -0.50)));
+        const commonBlocksAway = Boolean(commonAh && commonAh.count > 0 && (commonAh.leftBetter > commonAh.rightBetter || (commonAh.resGap !== null && commonAh.resGap >= 0.50)));
+        const commonSupportsHome = Boolean(commonAh && commonAh.count > 0 && commonAh.leftBetter > commonAh.rightBetter && (commonAh.resGap === null || commonAh.resGap >= 0.25));
+        const commonSupportsAway = Boolean(commonAh && commonAh.count > 0 && commonAh.rightBetter > commonAh.leftBetter && (commonAh.resGap === null || commonAh.resGap <= -0.25));
+
+        const lSimRate = leftAh.simTodayDecided > 0 ? (leftAh.simTodayCover / leftAh.simTodayDecided) : null;
+        const rSimRate = rightAh.simTodayDecided > 0 ? (rightAh.simTodayCover / rightAh.simTodayDecided) : null;
+        const homeWeakLock = Boolean(
+            leftAh.scoredCount >= 4
+            && leftAh.winRatio !== null && leftAh.winRatio <= 0.25
+            && leftAh.simTodayDecided >= 3 && lSimRate !== null && lSimRate <= 0.25
+            && !(hasContraHome && commonSupportsHome)
+        );
+        const awayWeakLock = Boolean(
+            rightAh.scoredCount >= 4
+            && rightAh.winRatio !== null && rightAh.winRatio <= 0.25
+            && rightAh.simTodayDecided >= 3 && rSimRate !== null && rSimRate <= 0.25
+            && !(hasContraAway && commonSupportsAway)
+        );
+
+        let verdict = { code: 'NEUTRAL', label: '⚖️ NO BET', cls: 'is-neutral' };
         if (totalScored < 3 || (leftAh.ahScoredCount === 0 && rightAh.ahScoredCount === 0)) {
             verdict = { code: 'LOW_SAMPLE', label: '⏳ Muestra corta', cls: 'is-low-sample' };
             score5 = 0;
-        } else if (dir === 'HOME' && score5 >= 3.5 && margin >= 1.5) {
-            verdict = { code: 'STRONG_HOME_AH', label: `${hasContraHome ? '⚡ ' : '🔥 '}++${leftShort}`, cls: 'is-strong-home' };
-        } else if (dir === 'HOME' && score5 >= 2.0 && margin >= 0.5) {
-            verdict = { code: 'HOME_AH', label: `${hasContraHome ? '⚡ ' : '▲ '}+${leftShort}`, cls: 'is-home' };
-        } else if (dir === 'AWAY' && score5 >= 3.5 && margin >= 1.5) {
-            verdict = { code: 'STRONG_AWAY_AH', label: `${hasContraAway ? '⚡ ' : '🔥 '}++${rightShort}`, cls: 'is-strong-away' };
-        } else if (dir === 'AWAY' && score5 >= 2.0 && margin >= 0.5) {
-            verdict = { code: 'AWAY_AH', label: `${hasContraAway ? '⚡ ' : '▲ '}+${rightShort}`, cls: 'is-away' };
+        } else if (dir === 'HOME' && !homeWeakLock) {
+            if (score5 >= 4.0 && margin >= 2.0) {
+                verdict = { code: 'STRONG_HOME_AH', label: `${hasContraHome ? '⚡ ' : '🔥 '}++${leftShort}`, cls: 'is-strong-home' };
+            } else if ((score5 >= 3.5 && margin >= 1.5) || (score5 >= 3.0 && margin >= 1.5 && hasValidatedHomeRule && !commonBlocksHome)) {
+                verdict = { code: 'HOME_AH', label: `${hasContraHome ? '⚡ ' : '▲ '}+${leftShort}`, cls: 'is-home' };
+            }
+        } else if (dir === 'AWAY' && !awayWeakLock) {
+            if (score5 >= 4.0 && margin >= 2.0) {
+                verdict = { code: 'STRONG_AWAY_AH', label: `${hasContraAway ? '⚡ ' : '🔥 '}++${rightShort}`, cls: 'is-strong-away' };
+            } else if ((score5 >= 3.5 && margin >= 1.5) || (score5 >= 3.0 && margin >= 1.5 && hasValidatedAwayRule && !commonBlocksAway)) {
+                verdict = { code: 'AWAY_AH', label: `${hasContraAway ? '⚡ ' : '▲ '}+${rightShort}`, cls: 'is-away' };
+            }
         }
 
         const checks = rawChecks.map(c => {
@@ -2539,6 +2771,153 @@
             </div>`).join('')}</div>`;
     }
 
+    function renderCompactCommonRivalsSectionHtml(commonAh, homeName, awayName, targetOuRaw = '') {
+        if (!commonAh || !Array.isArray(commonAh.pairs) || !commonAh.pairs.length) {
+            return '';
+        }
+        const homeShort = shortTeamName(homeName, 14);
+        const awayShort = shortTeamName(awayName, 14);
+        const targetOuNum = parseOuNum(targetOuRaw);
+        const targetOuDisp = pickValidOu(targetOuRaw) || (targetOuNum !== null ? fmtAvg(targetOuNum) : '');
+
+        let ouOverCount = 0;
+        let ouDecidedCount = 0;
+        commonAh.pairs.forEach(p => {
+            [p.lRes, p.rRes].forEach(res => {
+                if (!res || res.totalGoals === null || res.totalGoals === undefined) return;
+                if (targetOuNum !== null) {
+                    if (res.totalGoals > targetOuNum + 0.01) {
+                        ouOverCount += 1;
+                        ouDecidedCount += 1;
+                    } else if (res.totalGoals < targetOuNum - 0.01) {
+                        ouDecidedCount += 1;
+                    }
+                } else if (res.ouEv && (res.ouEv.code === 'OVER' || res.ouEv.code === 'UNDER')) {
+                    if (res.ouEv.code === 'OVER') ouOverCount += 1;
+                    ouDecidedCount += 1;
+                }
+            });
+        });
+
+        const renderTeamInline = (res, teamName) => {
+            if (!res) return '<span class="mkt-cr-empty">—</span>';
+            const vCls = res.isHome ? 'is-h' : 'is-v';
+            const vChar = res.isHome ? 'H' : 'V';
+            const vTip = res.isHome ? `${teamName} jugó en Casa` : `${teamName} jugó Fuera`;
+            const dateDisp = res.shortDate ? res.shortDate.slice(0, 5) : '';
+            const wdlCls = res.wdl === 'W' ? 'is-W' : (res.wdl === 'L' ? 'is-L' : 'is-D');
+
+            let ouHtml = '';
+            if (res.ouRaw) {
+                const ouEv = res.ouEv || {};
+                const ouCls = ouEv.code === 'OVER' ? 'is-over' : (ouEv.code === 'UNDER' ? 'is-under' : 'is-push');
+                const ouMark = ouEv.code === 'OVER' ? '↑' : (ouEv.code === 'UNDER' ? '↓' : (ouEv.code === 'PUSH' ? '=' : ''));
+                ouHtml = `<span class="mkt-cr-ou ${ouCls}" title="O/U ${escHtml(res.ouRaw)} (${res.totalGoals}g)">${escHtml(res.ouRaw)}${ouMark}</span>`;
+            }
+
+            let ahHtml = '';
+            if (res.ahRaw) {
+                const ahEv = res.ahEv || {};
+                const ahCls = ahEv.valid ? (ahEv.isCover ? 'is-cover' : (ahEv.isPush ? 'is-push' : 'is-nocover')) : 'is-push';
+                const ahMark = ahEv.valid ? (ahEv.isCover ? '✓' : (ahEv.isPush ? '=' : '✕')) : '';
+                const ahTitle = ahEv.valid ? `AH ${res.ahRaw} (margen ${fmtSigned(ahEv.margin)}g)` : `AH ${res.ahRaw}`;
+                ahHtml = `<span class="mkt-cr-ah ${ahCls}" title="${escHtml(ahTitle)}">${escHtml(res.ahRaw)}${ahMark}</span>`;
+            }
+
+            const fullTip = `${res.date || '-'} · ${teamName} (${vChar}) vs ${res.rival} · ${res.score}${res.ahRaw ? ` · AH ${res.ahRaw}` : ''}${res.ouRaw ? ` · O/U ${res.ouRaw}` : ''}`;
+            return `
+                <div class="mkt-cr-inline" title="${escHtml(fullTip)}">
+                    <span class="mkt-cr-venue ${vCls}" title="${escHtml(vTip)}">${vChar}</span>
+                    ${dateDisp ? `<span class="mkt-cr-date">${escHtml(dateDisp)}</span>` : ''}
+                    <span class="mkt-cr-score ${wdlCls}">${escHtml(res.score)}</span>
+                    ${ouHtml}
+                    ${ahHtml}
+                </div>
+            `;
+        };
+
+        const rowsHtml = commonAh.pairs.map((p, idx) => {
+            let vCls = 'is-eq';
+            let vTxt = '● Igual';
+            if (p.winnerSide === 'home') {
+                vCls = 'is-home';
+                vTxt = `▲ +${homeShort}`;
+            } else if (p.winnerSide === 'away') {
+                vCls = 'is-away';
+                vTxt = `▼ +${awayShort}`;
+            }
+            const vFlagCls = p.sameVenue ? 'is-same-venue' : 'is-diff-venue';
+            const vFlagTxt = p.sameVenue ? (p.lRes.isHome ? 'H=H' : 'V=V') : 'H≠V';
+            const vFlagTip = p.sameVenue ? 'Misma sede (comparación directa pura)' : 'Sede distinta (línea ajustada por factor campo)';
+
+            let ouMini = '';
+            if (p.lRes.totalGoals !== undefined && p.rRes.totalGoals !== undefined) {
+                ouMini = `<span class="mkt-cr-ou-mini" title="Goles totales frente a ${escHtml(p.rival)}">${p.lRes.totalGoals}g/${p.rRes.totalGoals}g</span>`;
+            }
+            const r3Tip = `${p.rival}: ${vTxt} (${p.reasonTxt})${p.resDiff !== null ? ` · Residual Δ ${fmtSigned(p.resDiff)}g` : ''}${p.adjExigDiff !== null ? ` · Rango aj. Δ ${fmtSigned(p.adjExigDiff)}g` : ''}`;
+
+            return `
+                <tr>
+                    <td class="mkt-cr-td-rival" title="${escHtml(p.rival)}">
+                        <span class="mkt-cr-idx">${idx + 1}.</span>
+                        <span class="mkt-cr-rname">${escHtml(p.rival)}</span>
+                    </td>
+                    <td class="mkt-cr-td-team">${renderTeamInline(p.lRes, homeName)}</td>
+                    <td class="mkt-cr-td-team">${renderTeamInline(p.rRes, awayName)}</td>
+                    <td class="mkt-cr-td-r3" title="${escHtml(r3Tip)}">
+                        <div class="mkt-cr-r3-wrap">
+                            <span class="mkt-cr-verdict ${vCls}">${escHtml(vTxt)}</span>
+                            <span class="mkt-cr-reason">${escHtml(p.reasonTxt)}</span>
+                            <span class="mkt-cr-vflag ${vFlagCls}" title="${escHtml(vFlagTip)}">${vFlagTxt}</span>
+                            ${ouMini}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        const headPills = [];
+        if (commonAh.leftBetter > 0) headPills.push(`<span class="mkt-cr-hpill is-home">▲ ${commonAh.leftBetter} ${escHtml(homeShort)}</span>`);
+        if (commonAh.equal > 0) headPills.push(`<span class="mkt-cr-hpill is-eq">● ${commonAh.equal} Ig</span>`);
+        if (commonAh.rightBetter > 0) headPills.push(`<span class="mkt-cr-hpill is-away">▼ ${commonAh.rightBetter} ${escHtml(awayShort)}</span>`);
+        if (commonAh.exigGap !== null) {
+            const dCls = commonAh.exigGap >= 0.30 ? 'is-home' : (commonAh.exigGap <= -0.30 ? 'is-away' : 'is-eq');
+            headPills.push(`<span class="mkt-cr-hpill ${dCls}" title="Diferencia media de línea AH ajustada por localía">ΔAH aj. ${escHtml(fmtSigned(commonAh.exigGap))}g</span>`);
+        }
+        if (ouDecidedCount > 0) {
+            const ouLbl = targetOuDisp ? `O/U >${targetOuDisp}` : 'O/U';
+            headPills.push(`<span class="mkt-cr-hpill is-ou">${escHtml(ouLbl)}: ${ouOverCount}/${ouDecidedCount} Over</span>`);
+        }
+
+        return `
+            <div class="mkt-cr-box">
+                <div class="mkt-cr-head">
+                    <div class="mkt-cr-head-left">
+                        <span class="mkt-cr-title">🤝 Rivales comunes · Regla de 3</span>
+                        <span class="mkt-cr-count">${commonAh.count}</span>
+                    </div>
+                    <div class="mkt-cr-head-right">
+                        <div class="mkt-cr-hpills">${headPills.join('')}</div>
+                        <button type="button" class="mkt-cr-toggle-btn" data-mkt-cr-toggle="1" aria-expanded="true">Ocultar ▴</button>
+                    </div>
+                </div>
+                <div class="mkt-cr-body" data-mkt-cr-body="1">
+                    <table class="mkt-cr-table">
+                        <thead>
+                            <tr>
+                                <th class="mkt-cr-th-rival">Rival común</th>
+                                <th class="mkt-cr-th-home">${escHtml(homeShort)} <small>(${commonAh.leftCover}/${commonAh.leftValid} AH)</small></th>
+                                <th class="mkt-cr-th-away">${escHtml(awayShort)} <small>(${commonAh.rightCover}/${commonAh.rightValid} AH)</small></th>
+                                <th class="mkt-cr-th-r3">Regla de 3</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    }
+
     function renderMatchMarketBoardHtml(leftRows, rightRows, targetOuRaw = '', targetAhRaw = '', meta = {}) {
         const homeName = meta.homeName || 'Local';
         const awayName = meta.awayName || 'Visitante';
@@ -2563,8 +2942,11 @@
         const leftLast = extractLatestMatchSignal(leftRows, 'home', targetOuRaw, targetAhRaw);
         const rightLast = extractLatestMatchSignal(rightRows, 'away', targetOuRaw, targetAhRaw);
 
+        const commonLeftRows = (Array.isArray(meta.commonLeftRows) && meta.commonLeftRows.length) ? meta.commonLeftRows : leftRows;
+        const commonRightRows = (Array.isArray(meta.commonRightRows) && meta.commonRightRows.length) ? meta.commonRightRows : rightRows;
+
         const commonOu = findVisibleCommonRivalsOu(leftRows, rightRows, targetOuRaw);
-        const commonAh = findVisibleCommonRivalsAh(leftRows, rightRows, true, false);
+        const commonAh = findVisibleCommonRivalsAh(commonLeftRows, commonRightRows, true, false);
         const ouRes = computeMatchOuVerdict(leftOu, rightOu, targetOuRaw, commonOu, {
             targetAhRaw,
             h2hInfo,
@@ -2681,16 +3063,34 @@
 
         const ahDotsHtml = renderDotsOnlyHtml(ahRes.score5, ahRes.verdict.cls, `Local ${ahRes.homeTotal}/5 · Visitante ${ahRes.awayTotal}/5`);
         const ouDotsHtml = renderDotsOnlyHtml(ouRes.score5, ouRes.verdict.cls, `Over ${ouRes.overTotal}/5 · Under ${ouRes.underTotal}/5`);
+        const boardExpanded = isBoardExpanded();
+
+        const ahMiniLabel = ahRes.targetDisp ? `AH ${ahRes.targetDisp}` : 'AH';
+        const ouMiniLabel = ouRes.targetDisplay ? `O/U ${ouRes.targetDisplay}` : 'O/U';
+        const hasContraRule = triggeredRules.some(r => r.kind === 'CONTRA');
+        const miniRulesPillHtml = triggeredRules.length
+            ? `<span class="mkt-mini-pill ${hasContraRule ? 'is-contra-mini' : 'is-direct-mini'}" title="${escHtml(triggeredRules.map(r => r.title).join(' | '))}">${hasContraRule ? '⚡' : '🎯'} ${triggeredRules.length} ${triggeredRules.length === 1 ? 'regla' : 'reglas'}</span>`
+            : '';
+
+        const commonRivalsSectionHtml = renderCompactCommonRivalsSectionHtml(commonAh, homeName, awayName, targetOuRaw);
 
         return `
-            <div class="mkt-exec-board">
+            <div class="mkt-exec-board${boardExpanded ? '' : ' is-collapsed'}">
                 <div class="mkt-lens-bar">
                     <div class="mkt-lens-meta">
-                        <span class="mkt-lens-title">Lectura rápida del cruce</span>
+                        <span class="mkt-lens-title">Lectura rápida</span>
                         ${headerRefParts.length ? `<span class="mkt-lens-ref">${escHtml(headerRefParts.join(' · '))}</span>` : ''}
+                        <div class="mkt-mini-summary-pills">
+                            <span class="mkt-mini-pill ${escHtml(ahRes.verdict.cls)}" title="Puntuación Hándicap: ${ahScoreNumStr}/5 (Local ${ahRes.homeTotal} vs Vis ${ahRes.awayTotal})">⚖️ ${escHtml(ahMiniLabel)}: ${escHtml(ahRes.verdict.label)} (${escHtml(ahScoreNumStr)}/5)</span>
+                            <span class="mkt-mini-pill ${escHtml(ouRes.verdict.cls)}" title="Puntuación Goles O/U: ${ouScoreNumStr}/5 (Over ${ouRes.overTotal} vs Under ${ouRes.underTotal})">⚽ ${escHtml(ouMiniLabel)}: ${escHtml(ouRes.verdict.label)} (${escHtml(ouScoreNumStr)}/5)</span>
+                            ${miniRulesPillHtml}
+                        </div>
                         ${isAnyLoading ? '<span class="mkt-sub-muted">hidratando O/U···</span>' : ''}
                     </div>
-                    ${renderLensSwitchHtml(activeLens)}
+                    <div class="mkt-lens-right-tools">
+                        ${renderLensSwitchHtml(activeLens)}
+                        <button type="button" class="mkt-board-toggle-btn" data-mkt-board-toggle="1" aria-expanded="${boardExpanded ? 'true' : 'false'}" title="Expandir o minimizar los 5 pilares completos">${boardExpanded ? 'Minimizar ▴' : 'Expandir ▾'}</button>
+                    </div>
                 </div>
                 <div class="mkt-exec-grid">
                     <article class="mkt-card mkt-card--ah ${ahRes.verdict.cls}">
@@ -2737,6 +3137,7 @@
                     </article>
                 </div>
             </div>
+            ${commonRivalsSectionHtml}
         `;
     }
 
@@ -3091,64 +3492,106 @@
     // ----------------------------------------------------------------------
     // Extracción y sincronización del DOM
     // ----------------------------------------------------------------------
+    function parseDomMatchRow(tr, defaultRole, ouCache = {}, ouUnavailable = {}) {
+        const ouCell = tr.querySelector('td.ctx-ou, td.th-col-ou');
+        const ahCell = tr.querySelector('td.ctx-ah, td.th-col-ah');
+        const statsBtn = tr.querySelector('.th-stats-btn, .pre-context-stats-btn');
+
+        const mid = String(
+            (ouCell && ouCell.getAttribute('data-ou-mid'))
+            || (statsBtn && statsBtn.getAttribute('data-match-id'))
+            || ''
+        ).replace(/\D/g, '');
+        const cachedOu = mid && ouCache ? ouCache[mid] : '';
+        const ouVal = pickValidOu(ouCell ? ouCell.getAttribute('data-ou-val') : '', cachedOu);
+        const score = String(
+            (ouCell && ouCell.getAttribute('data-ou-score'))
+            || tr.querySelector('td.ctx-score, td.th-col-score')?.textContent
+            || ''
+        ).trim();
+        const rival = String(
+            tr.getAttribute('data-rival-name')
+            || tr.querySelector('.pre-context-rival-name-link, .th-col-rival')?.textContent
+            || ''
+        ).trim();
+        const date = String(
+            tr.getAttribute('data-row-date')
+            || tr.querySelector('td.ctx-date, td.th-col-date')?.getAttribute('title')
+            || tr.querySelector('td.ctx-date span:last-child, td.th-col-date span:last-child')?.textContent
+            || ''
+        ).trim();
+        const leagueId = String(
+            tr.getAttribute('data-context-league')
+            || tr.querySelector('td.ctx-league, td.th-col-league')?.textContent
+            || ''
+        ).trim();
+
+        const ahVal = pickValidAh(
+            tr.getAttribute('data-context-ah'),
+            ahCell ? ahCell.getAttribute('data-raw-ah') : '',
+            statsBtn ? statsBtn.getAttribute('data-ah') : '',
+            statsBtn ? statsBtn.getAttribute('data-row-ah') : '',
+            ahCell ? ahCell.textContent : ''
+        );
+
+        let teamIsHome;
+        if (tr.hasAttribute('data-team-is-home')) {
+            teamIsHome = tr.getAttribute('data-team-is-home') === '1';
+        } else {
+            const venueNode = tr.querySelector('td.ctx-date [title], td.th-col-date [title]');
+            const venueTip = venueNode ? String(venueNode.getAttribute('title') || '') : '';
+            if (/Casa|Local/i.test(venueTip)) teamIsHome = true;
+            else if (/Fuera|Visitante/i.test(venueTip)) teamIsHome = false;
+            else teamIsHome = defaultRole !== 'away';
+        }
+
+        const sc = parseScorePair(score);
+        const gf = sc ? (teamIsHome ? sc.home : sc.away) : null;
+        const ga = sc ? (teamIsHome ? sc.away : sc.home) : null;
+        const wdl = sc ? (gf > ga ? 'W' : (gf < ga ? 'L' : 'D')) : null;
+
+        const isLoading = Boolean(
+            ouCell
+            && ouCell.getAttribute('data-ou-loaded') === '0'
+            && mid
+            && !ouVal
+            && !(ouUnavailable && ouUnavailable[mid])
+        );
+        return { score, ou: ouVal, rival, isLoading, ah: ahVal, teamIsHome, gf, ga, wdl, date, matchId: mid, leagueId };
+    }
+
     function extractVisibleRowsFromCard(cardEl, ouCache = {}, ouUnavailable = {}) {
         if (!cardEl) return [];
         const visibleRows = Array.from(cardEl.querySelectorAll('tr.pre-context-row'))
             .filter(tr => !tr.hidden && tr.style.display !== 'none');
         const defaultRole = cardEl.getAttribute('data-default-role') || 'home';
+        return visibleRows.map(tr => parseDomMatchRow(tr, defaultRole, ouCache, ouUnavailable));
+    }
 
-        return visibleRows.map(tr => {
-            const ouCell = tr.querySelector('td.ctx-ou, td.th-col-ou');
-            const ahCell = tr.querySelector('td.ctx-ah, td.th-col-ah');
-            const statsBtn = tr.querySelector('.th-stats-btn, .pre-context-stats-btn');
+    function extractCommonPoolRowsFromCard(cardEl, ouCache = {}, ouUnavailable = {}) {
+        if (!cardEl) return [];
+        const defaultRole = cardEl.getAttribute('data-default-role') || 'home';
+        const panel = cardEl.closest('.pre-context-panel');
+        const leagueCb = panel ? panel.querySelector('.pre-filter-league, input[data-filter="same-league"]') : null;
+        const onlyLeague = leagueCb ? Boolean(leagueCb.checked) : false;
+        const noObsCb = panel ? panel.querySelector('.pre-filter-no-obsolete') : null;
+        const hideObsolete = noObsCb ? Boolean(noObsCb.checked) : true;
 
-            const mid = String((ouCell && ouCell.getAttribute('data-ou-mid')) || '').replace(/\D/g, '');
-            const cachedOu = mid && ouCache ? ouCache[mid] : '';
-            const ouVal = pickValidOu(ouCell ? ouCell.getAttribute('data-ou-val') : '', cachedOu);
-            const score = String(
-                (ouCell && ouCell.getAttribute('data-ou-score'))
-                || tr.querySelector('td.ctx-score, td.th-col-score')?.textContent
-                || ''
-            ).trim();
-            const rival = String(
-                tr.getAttribute('data-rival-name')
-                || tr.querySelector('.pre-context-rival-name-link, .th-col-rival')?.textContent
-                || ''
-            ).trim();
-
-            const ahVal = pickValidAh(
-                tr.getAttribute('data-context-ah'),
-                ahCell ? ahCell.getAttribute('data-raw-ah') : '',
-                statsBtn ? statsBtn.getAttribute('data-ah') : '',
-                statsBtn ? statsBtn.getAttribute('data-row-ah') : '',
-                ahCell ? ahCell.textContent : ''
-            );
-
-            let teamIsHome;
-            if (tr.hasAttribute('data-team-is-home')) {
-                teamIsHome = tr.getAttribute('data-team-is-home') === '1';
-            } else {
-                const venueNode = tr.querySelector('td.ctx-date [title], td.th-col-date [title]');
-                const venueTip = venueNode ? String(venueNode.getAttribute('title') || '') : '';
-                if (/Casa|Local/i.test(venueTip)) teamIsHome = true;
-                else if (/Fuera|Visitante/i.test(venueTip)) teamIsHome = false;
-                else teamIsHome = defaultRole !== 'away';
-            }
-
-            const sc = parseScorePair(score);
-            const gf = sc ? (teamIsHome ? sc.home : sc.away) : null;
-            const ga = sc ? (teamIsHome ? sc.away : sc.home) : null;
-            const wdl = sc ? (gf > ga ? 'W' : (gf < ga ? 'L' : 'D')) : null;
-
-            const isLoading = Boolean(
-                ouCell
-                && ouCell.getAttribute('data-ou-loaded') === '0'
-                && mid
-                && !ouVal
-                && !(ouUnavailable && ouUnavailable[mid])
-            );
-            return { score, ou: ouVal, rival, isLoading, ah: ahVal, teamIsHome, gf, ga, wdl };
+        const allRows = Array.from(cardEl.querySelectorAll('tr.pre-context-row'));
+        const out = [];
+        const seen = new Set();
+        allRows.forEach(tr => {
+            if (hideObsolete && tr.getAttribute('data-obsolete') === '1') return;
+            if (onlyLeague && tr.getAttribute('data-same-league') === '0') return;
+            const parsed = parseDomMatchRow(tr, defaultRole, ouCache, ouUnavailable);
+            const rKey = normRivalKey(parsed.rival);
+            if (!rKey || !parseScorePair(parsed.score)) return;
+            const dedupKey = `${rKey}|${parsed.date}|${parsed.score}|${parsed.teamIsHome ? '1' : '0'}`;
+            if (seen.has(dedupKey)) return;
+            seen.add(dedupKey);
+            out.push(parsed);
         });
+        return out;
     }
 
     function collectMatching(scope, selector) {
@@ -3281,12 +3724,16 @@
             }
             const leftRows = extractVisibleRowsFromCard(teamCards[0], ouCache, ouUnavailable);
             const rightRows = extractVisibleRowsFromCard(teamCards[1], ouCache, ouUnavailable);
+            const commonLeftRows = extractCommonPoolRowsFromCard(teamCards[0], ouCache, ouUnavailable);
+            const commonRightRows = extractCommonPoolRowsFromCard(teamCards[1], ouCache, ouUnavailable);
             const html = renderMatchMarketBoardHtml(leftRows, rightRows, targetOu, targetAh, {
                 homeName: vSlot.getAttribute('data-home-name') || 'Local',
                 awayName: vSlot.getAttribute('data-away-name') || 'Visitante',
                 parentMatchId: isFirstMoment ? pMid : '',
                 ouCache,
                 ouUnavailable,
+                commonLeftRows,
+                commonRightRows,
             });
             vSlot.innerHTML = html;
             vSlot.style.display = html ? 'block' : 'none';
@@ -3385,6 +3832,8 @@
         normRivalKey,
         getMarketLens,
         setMarketLens,
+        isBoardExpanded,
+        setBoardExpanded,
         analyzeTeamOuRows,
         analyzeTeamAhRows,
         buildTeamAhSummaryHtml,
@@ -3394,6 +3843,7 @@
         computeMatchOuVerdict,
         computeMatchAhVerdict,
         renderMatchMarketBoardHtml,
+        renderCompactCommonRivalsSectionHtml,
         renderMatchOuVerdictBarHtml,
         renderParallelOuCompareBarHtml,
         renderCommonRivalOuChipHtml,
@@ -3401,6 +3851,7 @@
         renderCommonRivalsOuHeaderSummaryHtml,
         buildVsRivalOuBadgesHtml,
         extractVisibleRowsFromCard,
+        extractCommonPoolRowsFromCard,
         extractLatestMatchSignal,
         extractRecentH2hInfo,
         getMissingH2hOuMatchIds,

@@ -1694,9 +1694,20 @@
             gf: Number.isFinite(r.goals_for) ? r.goals_for : null,
             ga: Number.isFinite(r.goals_against) ? r.goals_against : null,
             wdl: r.wdl || null,
+            date: r.short_date || r.date || '',
+            matchId: r.match_id || '',
         });
         const leftList = (homeRows || []).map(r => mapRow(r, true));
         const rightList = (awayRows || []).map(r => mapRow(r, false));
+
+        const tablesData = state.data?.tables || {};
+        const sameLeagueOnly = Boolean(state.filters && state.filters.sameLeagueOnly);
+        const rawHomeAll = Array.isArray(tablesData.home_all) ? tablesData.home_all : (homeRows || []);
+        const rawAwayAll = Array.isArray(tablesData.away_all) ? tablesData.away_all : (awayRows || []);
+        const commonLeftRows = (sameLeagueOnly ? rawHomeAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawHomeAll)
+            .map(r => mapRow(r, true));
+        const commonRightRows = (sameLeagueOnly ? rawAwayAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawAwayAll)
+            .map(r => mapRow(r, false));
 
         const h2h0 = Array.isArray(state.data?.h2h_history) && state.data.h2h_history.length ? state.data.h2h_history[0] : null;
         let h2hInfo = null;
@@ -1735,6 +1746,8 @@
             homeStandings,
             awayStandings,
             isNeutralVenue: Boolean(t.is_neutral_venue),
+            commonLeftRows,
+            commonRightRows,
         });
         return boardHtml ? `<div class="fc-calibrated-board-wrap" style="margin-bottom:10px;">${boardHtml}</div>` : '';
     }
