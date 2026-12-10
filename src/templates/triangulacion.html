@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Triangulación Automática · {{ match_id }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ficha_completa.css') }}?v={{ range(1000, 9999) | random }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ou_context_analyzer.css') }}?v={{ range(1000, 9999) | random }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/triangulacion.css') }}?v={{ range(1000, 9999) | random }}">
+</head>
+<body class="fc-body tri-body">
+
+    <!-- Cabecera fija compacta -->
+    <header class="tri-topbar">
+        <div class="tri-topbar-row">
+            <div class="tri-topbar-left">
+                <span class="tri-brand-pill">
+                    <i class="fa-solid fa-brain me-1"></i>TRIANGULACIÓN
+                </span>
+                <div class="tri-match-head">
+                    <div id="tri-teams-title" class="tri-teams-title">
+                        Cargando partido {{ match_id }}...
+                    </div>
+                    <div id="tri-match-meta" class="tri-match-meta">
+                        <span>ID {{ match_id }} · Preparando los cruces y sus estadísticas…</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tri-topbar-right">
+                <div id="tri-odds-pills" class="tri-odds-pills"></div>
+                {% if not embedded %}
+                <div class="tri-nav-links">
+                    <a href="/ficha-completa/{{ match_id }}" target="_blank" class="fc-top-btn is-ghost" title="Abrir Ficha Completa">
+                        <i class="fa-solid fa-microscope"></i><span>Ficha</span>
+                    </a>
+                    <a href="/explorador" class="fc-top-btn is-ghost" title="Ir al Explorador">
+                        <i class="fa-regular fa-compass"></i><span>Explorador</span>
+                    </a>
+                    <a href="/precacheo" class="fc-top-btn is-ghost" title="Volver a Pre-Cacheo">
+                        <i class="fa-regular fa-clock"></i><span>Pre-Cacheo</span>
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Barra compacta de filtros rápidos -->
+        <div class="tri-filterbar">
+            <div class="tri-filter-group">
+                <button type="button" id="tri-toggle-aldia" class="tri-pill-toggle is-live" title="Alternar entre fecha de corte al día (hoy) y foto histórica del partido">
+                    <span id="tri-aldia-label">🔄 Al día: ACTIVO</span>
+                </button>
+
+                <button type="button" id="tri-toggle-league" class="tri-pill-toggle is-active" title="Filtrar historiales solo por la liga actual o todas las competiciones">
+                    <i class="fa-solid fa-trophy"></i>
+                    <span id="tri-league-label">Liga actual: SÍ</span>
+                </button>
+
+                <div class="mkt-lens-switch tri-lens-switch" role="group" aria-label="Enfoque de mercado">
+                    <button type="button" class="mkt-lens-btn" data-tri-lens="both">Ambos</button>
+                    <button type="button" class="mkt-lens-btn" data-tri-lens="ah">Solo AH</button>
+                    <button type="button" class="mkt-lens-btn" data-tri-lens="ou">Solo O/U</button>
+                </div>
+
+                <button type="button" id="tri-toggle-wide" class="tri-pill-toggle tri-wide-btn" title="Ampliar ventana temporal (> 6 meses y sin corte por salto de días)">
+                    <i class="fa-solid fa-calendar-plus"></i>
+                    <span id="tri-wide-label">Ampliar ventana (>6m)</span>
+                </button>
+            </div>
+
+            <div class="tri-filter-actions">
+                <span id="tri-loading-chip" class="tri-loading-chip d-none">
+                    <i class="fa-solid fa-spinner fa-spin me-1"></i>Actualizando...
+                </span>
+                <button type="button" id="tri-btn-copy" class="tri-action-btn is-copy" title="Copiar resumen completo de diagnóstico y triangulaciones al portapapeles" disabled>
+                    <i class="fa-regular fa-clipboard"></i>
+                    <span id="tri-copy-label">📋 Copiar diagnóstico completo</span>
+                </button>
+                <button type="button" id="tri-btn-refresh" class="tri-action-btn" title="Consultar historiales y cuotas en NowGoal">
+                    <i class="fa-solid fa-rotate" aria-hidden="true"></i> Completar en vivo
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenedor principal -->
+    <main id="triRoot" class="tri-main">
+        <section class="tri-skeleton-card">
+            <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
+            <span>Calculando rivales comunes, cruces espejo y enfrentamientos directos…</span>
+        </section>
+    </main>
+
+    <script>
+        window.TRIANGULACION_CONFIG = {
+            matchId: {{ match_id | tojson }},
+            initialAlDia: {{ initial_al_dia | tojson }} !== '0',
+            initialSameLeague: {{ initial_same_league | tojson }} !== '0',
+            initialWideWindow: {{ initial_wide_window | tojson }} === '1',
+            initialLens: {{ initial_lens | tojson }}
+        };
+    </script>
+    <script src="{{ url_for('static', filename='js/ou_context_analyzer.js') }}?v={{ range(1000, 9999) | random }}"></script>
+    <script src="{{ url_for('static', filename='js/triangulacion.js') }}?v={{ range(1000, 9999) | random }}"></script>
+</body>
+</html>

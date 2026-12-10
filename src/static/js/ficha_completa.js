@@ -1,6 +1,12 @@
 (function () {
     'use strict';
 
+    const triangulationPanel = document.getElementById('fc-triangulation');
+    triangulationPanel?.addEventListener('toggle', () => {
+        const frame = document.getElementById('fc-triangulation-frame');
+        if (triangulationPanel.open && frame) frame.replaceWith(frame.content.cloneNode(true));
+    });
+
     const MATCH_ID = String(window.FICHA_COMPLETA_MATCH_ID || '').trim();
 
     const state = {

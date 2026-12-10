@@ -55,6 +55,16 @@
             </div>
         </section>
 
+        {% if not blind_mode %}
+        <details id="fc-triangulation" class="fc-triangulation">
+            <summary><i class="fa-solid fa-brain" aria-hidden="true"></i> Triangulación</summary>
+            <template id="fc-triangulation-frame">
+                <iframe title="Triangulación del partido" src="{{ url_for('triangulacion_page', match_id=match_id, embed=1, al_dia=0) }}"></iframe>
+            </template>
+            <a href="{{ url_for('triangulacion_page', match_id=match_id, al_dia=0) }}" target="_blank" rel="noopener">Abrir en una pestaña independiente <i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i></a>
+        </details>
+        {% endif %}
+
         <!-- Pestañas principales de estudio -->
         <nav id="fc-tabs-nav" class="fc-tabs-nav" aria-label="Navegación de Ficha Completa">
             <button type="button" class="fc-tab-btn is-active" data-tab="tables">

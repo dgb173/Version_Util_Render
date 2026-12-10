@@ -11295,6 +11295,9 @@
                     title="Abrir en Estudio">
                     ${c.date}
                 </a>
+                <a href="/triangulacion/${encodeURIComponent(item.match_id)}?al_dia=0" target="_blank" rel="noopener"
+                    class="btn btn-sm btn-outline-primary mt-1 py-0 px-1" title="Ver estadísticas y resultados de triangulación"
+                    aria-label="Abrir triangulación del partido"><i class="fa-solid fa-brain" aria-hidden="true"></i></a>
         ${league ? `<div class="mt-1 small text-muted text-truncate" style="font-size: 0.65rem; max-width: 90px;" title="${league}">${league}</div>` : ''}
         ${isTargetRef ? (pv2Ref ? pv2Ref.renderExplorerRowSimHtml(item) : '') : `<div data-pv2-sim-slot="${item.match_id}">${pv2Ref ? pv2Ref.renderExplorerRowSimHtml(item) : ''}</div>`}
     </td>
@@ -13420,6 +13423,11 @@
                     : parentCurrentAh;
                 return `<section class="pre-context-moment">
                     <div class="pre-context-moment-head"><div class="pre-context-moment-title">${title}</div><div class="pre-context-moment-meta" data-all-text="${esc(metaText)}" data-same-league-text="${esc(filteredMetaText)}">${esc(currentLeagueId ? filteredMetaText : metaText)}</div>${parentMatchId ? `<div class="pv2-ficha-actions"><button type="button" class="pv2-ficha-btn pv2-hide-in-v2" onclick="window.PatternSearchV2 && window.PatternSearchV2.toggleFichaTags('${esc(parentMatchId)}', this, event)" title="Analizar etiquetas de Local, Visitante y Rivales Comunes"><i class="fa-solid fa-tags"></i>Etiquetas</button><button type="button" class="pv2-ficha-btn pv2-ficha-btn--v2" onclick="window.PatternSearchV2 && window.PatternSearchV2.openInNewTab('${esc(parentMatchId)}', this)" title="Abrir Búsqueda Patrón 2.0 en nueva pestaña (Formato Explorador)"><i class="fa-solid fa-wand-magic-sparkles"></i>Patrón 2.0</button></div>` : ''}<button type="button" class="pre-context-full-open" onclick="${parentMatchId ? `window.open('/ficha-completa/' + encodeURIComponent('${esc(parentMatchId)}'), '_blank')` : `openPreContextFullPopup(this.closest('.pre-context-moment'))`}" title="${parentMatchId ? 'Abrir Ficha Completa interactiva en una nueva pestaña' : 'Abrir tablas, fichas y comparador en una ventana amplia'}"><i class="fa-solid fa-up-right-from-square me-1"></i>Ficha completa</button></div>
+                    ${parentMatchId && !isPrevious ? `<div class="px-2 pt-2">
+                        <a class="btn btn-sm btn-outline-primary" href="/triangulacion/${encodeURIComponent(parentMatchId)}?al_dia=0" target="_blank" rel="noopener">
+                            <i class="fa-solid fa-brain me-1" aria-hidden="true"></i>Triangulación
+                        </a>
+                    </div>` : ''}
                     <div class="pv2-ficha-tags-slot" style="display:none;"></div>
                     <div class="pre-context-ou-verdict-slot" data-ou-verdict-slot="1" data-target-ou="${esc(momentTargetOu)}" data-target-ah="${esc(momentTargetAh)}" data-home-name="${esc(momentHome)}" data-away-name="${esc(momentAway)}" style="display:none;"></div>
                     ${mobileTabsHtml}

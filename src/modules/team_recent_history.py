@@ -309,7 +309,7 @@ def resolve_ou_lines_batch(match_ids: List[str], max_live: int = 24) -> Dict[str
     pending_for_live = [
         cid for cid in clean_ids if cid not in resolved and cid not in recent_misses
     ]
-    cap = max(0, min(int(max_live or 24), 40))
+    cap = max(0, min(int(max_live if max_live is not None else 24), 40))
     to_fetch = pending_for_live[:cap]
     remaining = max(0, len(pending_for_live) - len(to_fetch))
 

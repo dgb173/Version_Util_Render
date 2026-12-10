@@ -210,19 +210,51 @@ def _build_fallback_card(payload: Dict[str, Any], match_id: str) -> Dict[str, An
         return card
 
 
+def _merge_raw_lists(*sources: Any) -> List[Dict[str, Any]]:
+    merged: List[Dict[str, Any]] = []
+    for src in sources:
+        if isinstance(src, list):
+            for item in src:
+                if isinstance(item, dict):
+                    merged.append(item)
+    return merged
+
+
 def _extract_raw_rows_from_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     pre = payload.get("pre_match_context") if isinstance(payload.get("pre_match_context"), dict) else {}
     cur = pre.get("current") if isinstance(pre.get("current"), dict) else {}
 
-    home_venue = list(cur.get("home_matches") or [])
-    home_all = list(cur.get("home_matches_all") or [])
-    away_venue = list(cur.get("away_matches") or [])
-    away_all = list(cur.get("away_matches_all") or [])
+    home_venue = _merge_raw_lists(
+        cur.get("home_matches"),
+        payload.get("recent_home_matches_same_league_specific"),
+    )
+    if not home_venue:
+        home_venue = _merge_raw_lists(payload.get("recent_home_matches"))
 
-    if not home_all and home_venue:
-        home_all = list(home_venue)
-    if not away_all and away_venue:
-        away_all = list(away_venue)
+    home_all = _merge_raw_lists(
+        cur.get("home_matches_all"),
+        cur.get("home_matches"),
+        payload.get("recent_home_matches_all"),
+        payload.get("recent_home_matches_same_league_general"),
+        payload.get("recent_home_matches_same_league_specific"),
+        payload.get("recent_home_matches"),
+    )
+
+    away_venue = _merge_raw_lists(
+        cur.get("away_matches"),
+        payload.get("recent_away_matches_same_league_specific"),
+    )
+    if not away_venue:
+        away_venue = _merge_raw_lists(payload.get("recent_away_matches"))
+
+    away_all = _merge_raw_lists(
+        cur.get("away_matches_all"),
+        cur.get("away_matches"),
+        payload.get("recent_away_matches_all"),
+        payload.get("recent_away_matches_same_league_general"),
+        payload.get("recent_away_matches_same_league_specific"),
+        payload.get("recent_away_matches"),
+    )
 
     return {
         "current": cur,
@@ -968,10 +1000,14 @@ def build_ficha_completa_payload(
     match_payload: Dict[str, Any],
     match_id: str,
     force_refresh: bool = False,
+    allow_live_fetch: bool = True,
 ) -> Dict[str, Any]:
     """Construye el JSON completo consumido por `/ficha-completa/<match_id>`."""
     clean_id = _clean_match_id(match_id) or _safe_str(match_id)
-    working, hydrated_from_live = _ensure_pre_match_context(match_payload, clean_id, force_refresh=force_refresh)
+    if allow_live_fetch:
+        working, hydrated_from_live = _ensure_pre_match_context(match_payload, clean_id, force_refresh=force_refresh)
+    else:
+        working, hydrated_from_live = dict(match_payload or {}), False
 
     pre_ctx = working.get("pre_match_context") if isinstance(working.get("pre_match_context"), dict) else {}
     pre_h2h = pre_ctx.get("h2h_data") if isinstance(pre_ctx.get("h2h_data"), dict) else {}

@@ -60,6 +60,7 @@ from modules.handicap_similar_analyzer import analizar_partido_handicap_similar
 from modules import team_recent_history
 from modules import pattern_search_v2
 from modules import ficha_completa
+from modules import triangulacion
 from modules import winner_tracker, lexington_pattern, favorite_process_pattern, local_rerate_pattern, col3_indirect_pattern, quarter_away_pattern, last_general_context, rival_handicap_samples, housemind_ou, league_handicap_scraper, league_extraction_registry, uefa_qualifying, sofascore_context, league_market_tracker, league_evolution_learning
 from flask import jsonify # Asegúrate de que jsonify está importado
 
@@ -307,6 +308,8 @@ _PRECACHEO_ONLY_ALLOWED_PREFIXES = (
     '/api/precacheo',
     '/ficha-completa',
     '/api/ficha_completa',
+    '/triangulacion/',
+    '/api/triangulacion/',
     '/api/pattern_search_v2',
     '/api/team_profile_tags',
     '/api/match_stats',
@@ -343,7 +346,7 @@ def _enforce_precacheo_only_mode():
         # Al abrir su dominio sin ruta devolvemos al usuario a Pre-Cacheo.
         if path == '/':
             return redirect(f"{_main_app_url()}/precacheo")
-        if path.startswith(('/explorador', '/ficha-completa', '/static/', '/api/')):
+        if path.startswith(('/explorador', '/ficha-completa', '/triangulacion/', '/static/', '/api/')):
             return None
         return redirect(url_for('explorador'))
 
@@ -5572,7 +5575,76 @@ def api_pattern_search_v2_deep_compare():
 @app.route('/ficha-completa/<match_id>')
 def ficha_completa_page(match_id):
     clean_id = re.sub(r'\D', '', str(match_id or '')) or str(match_id or '').strip()
-    return render_template('ficha_completa.html', match_id=clean_id)
+    blind_mode = request.args.get('blind', '').strip().lower() in ('1', 'true', 'yes', 'si')
+    return render_template('ficha_completa.html', match_id=clean_id, blind_mode=blind_mode)
+
+
+@app.route('/triangulacion/<match_id>')
+def triangulacion_page(match_id):
+    clean_id = re.sub(r'\D', '', str(match_id or '')) or str(match_id or '').strip()
+    initial_al_dia = request.args.get('al_dia', '1').strip()
+    initial_same_league = request.args.get('same_league', '1').strip()
+    initial_wide_window = request.args.get('wide_window', '0').strip()
+    initial_lens = request.args.get('lens', 'both').strip().lower()
+    if initial_lens not in ('both', 'ah', 'ou'):
+        initial_lens = 'both'
+    return render_template(
+        'triangulacion.html',
+        match_id=clean_id,
+        initial_al_dia=initial_al_dia,
+        initial_same_league=initial_same_league,
+        initial_wide_window=initial_wide_window,
+        initial_lens=initial_lens,
+        embedded=request.args.get('embed') == '1',
+    )
+
+
+
+@app.route('/api/triangulacion/<match_id>', methods=['GET'])
+def api_triangulacion(match_id):
+    """Devuelve en un solo JSON el diagnóstico inteligente, capas duales y todas las triangulaciones."""
+    try:
+        clean_id = re.sub(r'\D', '', str(match_id or '')) or str(match_id or '').strip()
+        if not clean_id:
+            return jsonify({'status': 'error', 'error': 'match_id inválido'}), 400
+
+        al_dia = request.args.get('al_dia', '1').strip().lower() not in ('0', 'false', 'no')
+        same_league = request.args.get('same_league', '1').strip().lower() not in ('0', 'false', 'no')
+        wide_window = request.args.get('wide_window', '0').strip().lower() in ('1', 'true', 'yes', 'si')
+        force_refresh = request.args.get('refresh', '0').strip().lower() in ('1', 'true', 'yes', 'si')
+        snapshot_only = request.args.get('snapshot') == '1' and not al_dia and not force_refresh
+
+        target_match = _resolve_full_match_payload_v2(clean_id)
+        if not target_match:
+            if clean_id.isdigit() and not snapshot_only:
+                target_match = {'match_id': clean_id}
+                force_refresh = True
+            else:
+                message = f'Partido {clean_id} no encontrado'
+                if snapshot_only:
+                    message += ' en los datos guardados. Pulsa «Completar en vivo» para buscarlo en NowGoal.'
+                return jsonify({'status': 'error', 'error': message}), 404
+
+        payload = triangulacion.build_triangulacion_payload(
+            target_match=target_match,
+            match_id=clean_id,
+            al_dia=al_dia,
+            same_league=same_league,
+            wide_window=wide_window,
+            force_refresh=force_refresh,
+            snapshot_only=snapshot_only,
+        )
+        payload_bytes = json.dumps(payload, ensure_ascii=False, separators=(',', ':'), default=str).encode('utf-8')
+        if len(payload_bytes) > 32768 and 'gzip' in request.headers.get('Accept-Encoding', '').lower():
+            resp = app.response_class(gzip.compress(payload_bytes, compresslevel=1), status=200, mimetype='application/json')
+            resp.headers['Content-Encoding'] = 'gzip'
+            resp.headers['Vary'] = 'Accept-Encoding'
+            return resp
+        return app.response_class(payload_bytes, status=200, mimetype='application/json')
+    except Exception as exc:
+        logging.exception('Error en /api/triangulacion/%s', match_id)
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
 
 
 @app.route('/api/ficha_completa/<match_id>', methods=['GET'])

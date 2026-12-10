@@ -2949,3 +2949,31 @@ tr:hover .fc-quick-ab-btns,
     letter-spacing: 0.03em;
     padding: 6px 10px;
 }
+
+.fc-triangulation {
+    margin: 0 0 1rem;
+    padding: .65rem .85rem;
+    background: #fff;
+    border: 1px solid #dbe4f0;
+    border-radius: .75rem;
+}
+
+.fc-triangulation summary {
+    color: #1e3a8a;
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.fc-triangulation summary i {
+    margin-inline: .35rem;
+}
+
+.fc-triangulation iframe {
+    display: block;
+    width: 100%;
+    height: min(75vh, 58rem);
+    min-height: 22rem;
+    margin-block: .75rem;
+    border: 1px solid #dbe4f0;
+    border-radius: .5rem;
+}
