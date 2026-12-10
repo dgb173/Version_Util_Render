@@ -2407,6 +2407,7 @@
         matchesActiveExplorerFilter,
         matchesOuNodeFilter,
         matchesActiveOuColumnFilters,
+        readOuFiltersFromDom,
         onOuFilterChange,
         clearOuFilters,
         syncExplorerV2Stats,

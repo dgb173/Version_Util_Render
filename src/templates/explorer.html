@@ -4169,7 +4169,7 @@
         }
 </style>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pattern_search_v2.css') }}">
-<script src="{{ url_for('static', filename='js/pattern_search_v2.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pattern_search_v2.js', v='ou-filter-api') }}"></script>
 </head>
 
 <body{% if request.args.get('analysis_embed') == '1' and request.args.get('patron_v2') == '1' %} class="analysis-embedded pv2-explorer-active"{% elif request.args.get('analysis_embed') == '1' %} class="analysis-embedded"{% elif request.args.get('patron_v2') == '1' %} class="pv2-explorer-active"{% endif %}>
@@ -9826,7 +9826,8 @@
 
             if (window.PatternSearchV2 && window.PatternSearchV2.isExplorerV2Active()) {
                 filteredResults = filteredResults.filter(item => window.PatternSearchV2.matchesActiveExplorerFilter(item));
-            } else if (window.PatternSearchV2 && typeof window.PatternSearchV2.matchesActiveOuColumnFilters === 'function') {
+            } else if (typeof window.PatternSearchV2?.matchesActiveOuColumnFilters === 'function'
+                && typeof window.PatternSearchV2.readOuFiltersFromDom === 'function') {
                 const ouFilters = window.PatternSearchV2.readOuFiltersFromDom();
                 filteredResults = filteredResults.filter(item => window.PatternSearchV2.matchesActiveOuColumnFilters(item, ouFilters, null));
             }
