@@ -22225,6 +22225,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                     const parallelSubjectSide = targetCompCtx?.actualSide || 'left';
 
                     bodyEl.innerHTML = `
+                        <div class="th-ou-compare-slot" data-th-ou-compare-slot="1" data-parent-match-id="${escapeTeamHistoryHtml(cleanParallelPMid)}" data-target-ou="${escapeTeamHistoryHtml(parallelTargetOu)}" data-target-ah="${escapeTeamHistoryHtml(parallelTargetAh)}" data-left-name="${escapeTeamHistoryHtml(leftData.team_name || '')}" data-right-name="${escapeTeamHistoryHtml(rightData.team_name || '')}" data-subject-side="${escapeTeamHistoryHtml(parallelSubjectSide)}"></div>
                         <div class="th-parallel-scroll">
                             <div class="th-parallel-grid">
                                 <div class="th-parallel-col">
@@ -22235,7 +22236,6 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                                 </div>
                             </div>
                         </div>
-                        <div class="th-ou-compare-slot" data-th-ou-compare-slot="1" data-parent-match-id="${escapeTeamHistoryHtml(cleanParallelPMid)}" data-target-ou="${escapeTeamHistoryHtml(parallelTargetOu)}" data-target-ah="${escapeTeamHistoryHtml(parallelTargetAh)}" data-left-name="${escapeTeamHistoryHtml(leftData.team_name || '')}" data-right-name="${escapeTeamHistoryHtml(rightData.team_name || '')}" data-subject-side="${escapeTeamHistoryHtml(parallelSubjectSide)}"></div>
                         ${renderTeamHistoryCommonRivalsSection(leftData, rightData, leftIsOpp, rightIsOpp)}
                     `;
                 } else {
@@ -24742,6 +24742,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                     const modalSubjectSide = targetCompCtx?.actualSide || 'left';
 
                     modalBody.innerHTML = `
+                        <div class="th-ou-compare-slot" data-th-ou-compare-slot="1" data-parent-match-id="${escapeTeamHistoryHtml(cleanModalPMid)}" data-target-ou="${escapeTeamHistoryHtml(modalTargetOu)}" data-target-ah="${escapeTeamHistoryHtml(modalTargetAh)}" data-left-name="${escapeTeamHistoryHtml(leftData.team_name || '')}" data-right-name="${escapeTeamHistoryHtml(rightData.team_name || '')}" data-subject-side="${escapeTeamHistoryHtml(modalSubjectSide)}"></div>
                         <div class="th-parallel-scroll">
                             <div class="th-parallel-grid">
                                 <div class="th-parallel-col">
@@ -24752,7 +24753,6 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                                 </div>
                             </div>
                         </div>
-                        <div class="th-ou-compare-slot" data-th-ou-compare-slot="1" data-parent-match-id="${escapeTeamHistoryHtml(cleanModalPMid)}" data-target-ou="${escapeTeamHistoryHtml(modalTargetOu)}" data-target-ah="${escapeTeamHistoryHtml(modalTargetAh)}" data-left-name="${escapeTeamHistoryHtml(leftData.team_name || '')}" data-right-name="${escapeTeamHistoryHtml(rightData.team_name || '')}" data-subject-side="${escapeTeamHistoryHtml(modalSubjectSide)}"></div>
                         ${renderTeamHistoryCommonRivalsSection(leftData, rightData, leftIsOpp, rightIsOpp)}
                     `;
                 } else {
