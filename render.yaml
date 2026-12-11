@@ -3,7 +3,7 @@ services:
     name: nowgoal-app
     runtime: python
     plan: free
-    buildCommand: pip install --no-cache-dir -r requirements.txt && python -m playwright install chromium && python scripts/build_precache_fast_store.py
+    buildCommand: pip install --no-cache-dir -r requirements.txt && PLAYWRIGHT_BROWSERS_PATH=0 python -m playwright install chromium && python scripts/build_precache_fast_store.py
     startCommand: gunicorn -w 1 --worker-class gthread --threads 2 -b 0.0.0.0:$PORT --timeout 300 --graceful-timeout 30 --keep-alive 5 --max-requests 100 --max-requests-jitter 20 wsgi:app
     healthCheckPath: /precacheo
     envVars:
@@ -21,6 +21,8 @@ services:
         value: "1"
       - key: PLAYWRIGHT_MAX_CONCURRENCY
         value: "1"
+      - key: PLAYWRIGHT_BROWSERS_PATH
+        value: "0"
       - key: SCRAPE_MAX_CONCURRENCY
         value: "2"
       - key: ANALYSIS_CACHE_MAX_ENTRIES
