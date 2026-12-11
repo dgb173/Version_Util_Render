@@ -62,6 +62,15 @@ jobs:
         run: |
           python scripts/run_scraper.py
           python scripts/export_snapshot_to_json.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          snapshot = json.loads(Path("data.json").read_text(encoding="utf-8"))
+          upcoming = snapshot.get("upcoming_matches")
+          if not isinstance(upcoming, list) or not upcoming:
+              raise SystemExit("El scraper devolvio cero partidos proximos. Se conserva el snapshot publicado.")
+          PY
           args=(--db "$APP_SQLITE_PATH" --cache-key app_main_page_cache_v1 --out temp_matches_job_fast.json)
           if [[ "$FORCE_FULL" == "true" ]]; then args+=(--include-existing); fi
           python scripts/build_job_from_snapshot.py "${args[@]}" || test "$?" -eq 4
