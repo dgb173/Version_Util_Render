@@ -6693,7 +6693,7 @@
                 fetch('/api/precacheo_scrape', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ match_id: matchId, match_data: matchData })
+                    body: JSON.stringify({ match_id: matchId, match_data: matchData, prefer_archive: true })
                 }).then(async response => {
                     const data = await response.json();
                     if (!response.ok || data.error || !data.match) {

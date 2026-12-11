@@ -6215,6 +6215,46 @@ def api_precacheo_scrape():
         
         if not match_id:
             return jsonify({'error': 'Falta match_id'}), 400
+
+        # La carga automática de la tabla debe priorizar el archivo local: la
+        # consulta remota puede tardar mucho (o quedar bloqueada por NowGoal).
+        # Así las filas visibles se rellenan desde el histórico disponible sin
+        # esperar al scraper completo. Las acciones manuales siguen intentando
+        # primero la fuente remota.
+        if data.get('prefer_archive'):
+            request_match = data.get('match_data') if isinstance(data.get('match_data'), dict) else {}
+            stored_match = data_manager.get_precacheo_match(match_id) or sql_store.get_match(match_id) or {}
+            metadata = dict(request_match)
+            metadata.update({
+                key: value for key, value in stored_match.items()
+                if value not in (None, '', [], {})
+            })
+            if not (metadata.get('home_name') or metadata.get('home_team')) or not (metadata.get('away_name') or metadata.get('away_team')):
+                try:
+                    upcoming = pending_results_query.fetch_upcoming_page(page=1, per_page=2000)
+                    listed_match = next((
+                        row for row in upcoming.get('matches', [])
+                        if str(row.get('match_id') or row.get('id') or '') == match_id
+                    ), None)
+                    if listed_match:
+                        metadata = {**metadata, **listed_match}
+                except Exception as lookup_exc:
+                    logging.warning('No se pudo resolver el partido %s para respaldo histórico: %s', match_id, lookup_exc)
+
+            archive_match = _build_local_precache_table_row(match_id, metadata)
+            if archive_match:
+                data_manager.save_precacheo_match(archive_match)
+                response_match = _compact_precacheo_match_for_list(archive_match)
+                response_match.update({
+                    'id': str(match_id), 'match_id': str(match_id),
+                    'home_team': archive_match.get('home_team') or archive_match.get('home_name') or '',
+                    'away_team': archive_match.get('away_team') or archive_match.get('away_name') or '',
+                    'league': archive_match.get('league') or archive_match.get('league_name') or '',
+                })
+                return jsonify({
+                    'status': 'success', 'match': response_match,
+                    'source': 'archivo_local_explorador', 'archive_fallback': True,
+                })
         
         # Es una accion manual: siempre consulta de nuevo la fuente.
         match_data = None
