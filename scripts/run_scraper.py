@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import datetime as dt
 from pathlib import Path
 
 # Importamos las funciones de scraping desde el nuevo módulo
@@ -23,6 +24,50 @@ ALLOWED_YOUTH_LEAGUES = [
     'algeria u20 league',
     # Agregar más ligas aquí si es necesario
 ]
+
+
+def _saved_upcoming_snapshot(now=None):
+    """Carga próximos partidos válidos del snapshot previo para recuperación offline."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=dt.timezone.utc)
+    else:
+        now = now.astimezone(dt.timezone.utc)
+
+    for path in (PROJECT_ROOT / 'data.json', PROJECT_ROOT / 'data' / 'data.json'):
+        try:
+            with path.open('r', encoding='utf-8') as stream:
+                snapshot = json.load(stream)
+        except (OSError, ValueError):
+            continue
+        rows = snapshot.get('upcoming_matches') if isinstance(snapshot, dict) else None
+        if not isinstance(rows, list):
+            continue
+
+        upcoming = []
+        seen = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            match_id = str(row.get('match_id') or row.get('id') or '').strip()
+            raw_time = row.get('start_time')
+            if not match_id or match_id in seen or not raw_time:
+                continue
+            try:
+                scheduled = dt.datetime.fromisoformat(str(raw_time).replace('Z', '+00:00'))
+                if scheduled.tzinfo is None:
+                    scheduled = scheduled.replace(tzinfo=dt.timezone.utc)
+                else:
+                    scheduled = scheduled.astimezone(dt.timezone.utc)
+            except (TypeError, ValueError):
+                continue
+            if scheduled <= now:
+                continue
+            seen.add(match_id)
+            upcoming.append(row)
+        if upcoming:
+            return upcoming
+    return []
 
 
 def cleanup_precacheo_stale(tag):
@@ -177,6 +222,7 @@ async def main():
     """
     print("Iniciando el proceso de scraping principal...")
     cleanup_precacheo_stale("PRE")
+    saved_upcoming = _saved_upcoming_snapshot()
     try:
         # Obtenemos un universo amplio de partidos próximos (500) y finalizados
         proximos, finalizados = await asyncio.gather(
@@ -185,6 +231,16 @@ async def main():
         )
         
         print(f"Scraping de listas finalizado. {len(proximos)} partidos próximos y {len(finalizados)} finalizados.")
+        if not proximos:
+            if not saved_upcoming:
+                raise RuntimeError(
+                    "NowGoal no devolvió partidos próximos y no hay un snapshot futuro válido para recuperar."
+                )
+            proximos = saved_upcoming
+            print(
+                f"AVISO: se conserva el snapshot anterior con {len(proximos)} partidos futuros "
+                "porque NowGoal no devolvió próximos."
+            )
         
         # Filtrar y seleccionar 250 base + TODOS los de hándicap >= 1.0 / <= -1.0
         print("Filtrando partidos de equipos juveniles y seleccionando cuotas AH objetivo...")
