@@ -1530,9 +1530,15 @@ def _compact_precacheo_match_for_list(match, include_specialist_picks=False):
         if key_l.startswith('recent_') and key_l.endswith(('matches', 'matches_all', 'specific', 'general')) and isinstance(value, list):
             compact[key] = [
                 {
+                    'matchIndex': row.get('matchIndex') or row.get('match_id') or row.get('id'),
+                    'date': row.get('date') or row.get('match_date'),
                     'home': row.get('home'),
                     'away': row.get('away'),
                     'score': row.get('score') or row.get('score_raw'),
+                    'ahLine': row.get('ahLine') or row.get('ah_line') or row.get('handicap_line_raw'),
+                    'ouLine': row.get('ouLine') or row.get('ou_line') or row.get('over_under_line_raw'),
+                    'ou_result': row.get('ou_result'),
+                    'league_id_hist': row.get('league_id_hist') or row.get('league_id'),
                     'stats_rows': row.get('stats_rows') or [],
                 }
                 for row in value
@@ -6204,29 +6210,68 @@ def api_precacheo_picks_batch():
 def api_precacheo_scrape():
     """Scrapea un partido y lo guarda en precacheo."""
     try:
-        data = request.json
-        match_id = data.get('match_id')
+        data = request.json or {}
+        match_id = "".join(filter(str.isdigit, str(data.get('match_id') or '')))
         
         if not match_id:
             return jsonify({'error': 'Falta match_id'}), 400
         
         # Es una accion manual: siempre consulta de nuevo la fuente.
-        match_data = analizar_partido_completo(str(match_id), force_refresh=True)
+        match_data = None
+        scrape_error = None
+        try:
+            match_data = analizar_partido_completo(str(match_id), force_refresh=True)
+        except Exception as exc:
+            scrape_error = str(exc)
         
         if not match_data or match_data.get('error'):
-            return jsonify({'error': (match_data or {}).get('error', 'No se pudo scrapear')}), 500
+            scrape_error = scrape_error or (match_data or {}).get('error', 'No se pudo scrapear')
 
         required_sections = (
             'last_home_match', 'last_away_match', 'h2h_col3', 'h2h_stadium',
             'h2h_general', 'comparativas_indirectas', 'recent_home_matches',
             'recent_away_matches',
         )
-        missing = [key for key in required_sections if key not in match_data]
-        if match_data.get('summary_stats_status') != 'complete' or missing:
+        missing = [key for key in required_sections if key not in match_data] if isinstance(match_data, dict) else list(required_sections)
+        if not isinstance(match_data, dict) or match_data.get('error') or match_data.get('summary_stats_status') != 'complete' or missing:
+            scrape_error = scrape_error or 'El análisis remoto sigue incompleto'
+            match_data = None
+
+        if not match_data:
+            # Render no puede completar algunas fichas cuando NowGoal devuelve 403.
+            # Enriquecer la fila con el archivo local de partidos ya terminado para
+            # que el historial y las columnas Previa no sigan apareciendo vacíos.
+            metadata = data_manager.get_precacheo_match(match_id) or sql_store.get_match(match_id) or {}
+            if not (metadata.get('home_name') or metadata.get('home_team')) or not (metadata.get('away_name') or metadata.get('away_team')):
+                try:
+                    upcoming = pending_results_query.fetch_upcoming_page(page=1, per_page=2000)
+                    listed_match = next((
+                        row for row in upcoming.get('matches', [])
+                        if str(row.get('match_id') or row.get('id') or '') == match_id
+                    ), None)
+                    if listed_match:
+                        metadata = {**metadata, **listed_match}
+                except Exception as lookup_exc:
+                    logging.warning('No se pudo resolver el partido %s para respaldo histórico: %s', match_id, lookup_exc)
+            archive_match = _build_local_precache_table_row(match_id, metadata)
+            if not archive_match:
+                return jsonify({
+                    'error': scrape_error or 'No se pudo obtener el partido ni hay historial local suficiente.',
+                    'source': 'archivo_local_explorador',
+                }), 502
+            data_manager.save_precacheo_match(archive_match)
+            response_match = _compact_precacheo_match_for_list(archive_match)
+            response_match['id'] = str(match_id)
+            response_match['match_id'] = str(match_id)
+            response_match['home_team'] = archive_match.get('home_team') or archive_match.get('home_name') or ''
+            response_match['away_team'] = archive_match.get('away_team') or archive_match.get('away_name') or ''
+            response_match['league'] = archive_match.get('league') or archive_match.get('league_name') or ''
             return jsonify({
-                'error': 'El análisis sigue incompleto; se reintentará en el próximo ciclo.',
-                'missing_sections': missing,
-            }), 502
+                'status': 'success',
+                'match': response_match,
+                'source': 'archivo_local_explorador',
+                'warning': scrape_error,
+            })
         
         match_data['match_id'] = str(match_id)
         match_data['precacheo_date'] = datetime.datetime.now().isoformat()
@@ -6428,7 +6473,110 @@ def _build_local_precache_context(match_id, match, current_ah=None, current_goal
     }
 
 
+def _build_local_precache_table_row(match_id, match):
+    """Adapt archived team history to the Pre-Cacheo table when live scrape fails."""
+    match = dict(match or {})
+    odds = match.get('main_match_odds') or {}
+    context = _build_local_precache_context(
+        match_id, match,
+        odds.get('ah_linea') or match.get('handicap'),
+        odds.get('goals_linea') or match.get('goal_line'),
+    )
+    if not context:
+        return None
 
+    current = context.get('current') or {}
+    home_name = current.get('home_name') or match.get('home_team') or ''
+    away_name = current.get('away_name') or match.get('away_team') or ''
+    home_all = current.get('home_matches_all') or []
+    away_all = current.get('away_matches_all') or []
+    home_venue = current.get('home_matches') or []
+    away_venue = current.get('away_matches') or []
+
+    def as_previous(row, general_fallback=False):
+        if not row:
+            return None
+        return {
+            'match_id': row.get('matchIndex') or '',
+            'date': row.get('date') or '',
+            'home_team': row.get('home') or '',
+            'away_team': row.get('away') or '',
+            'score': row.get('score') or '',
+            'handicap_line_raw': row.get('ahLine') or '',
+            'over_under_line_raw': row.get('ouLine') or '',
+            'league_id_hist': row.get('league_id_hist') or '',
+            'is_general_fallback': bool(general_fallback),
+            'stats_rows': row.get('stats_rows') or [],
+        }
+
+    home_previous = next((row for row in home_venue if row.get('home')), None) or (home_all[0] if home_all else None)
+    away_previous = next((row for row in away_venue if row.get('away')), None) or (away_all[0] if away_all else None)
+    home_previous_fallback = bool(home_previous and not any(row is home_previous for row in home_venue))
+    away_previous_fallback = bool(away_previous and not any(row is away_previous for row in away_venue))
+
+    from modules.explorer_archive import _team_key
+    by_id = {}
+    for row in [*home_all, *away_all]:
+        row_id = str(row.get('matchIndex') or '')
+        if row_id:
+            by_id[row_id] = row
+    direct = [row for row in by_id.values() if (
+        {_team_key(row.get('home')), _team_key(row.get('away'))}
+        == {_team_key(home_name), _team_key(away_name)}
+    )]
+    direct.sort(key=lambda row: (str(row.get('date') or ''), str(row.get('matchIndex') or '')), reverse=True)
+    same_venue = next((row for row in direct if (
+        _team_key(row.get('home')) == _team_key(home_name)
+        and _team_key(row.get('away')) == _team_key(away_name)
+    )), None)
+    latest_h2h = direct[0] if direct else None
+    h2h_stadium = {}
+    if same_venue:
+        h2h_stadium = {
+            'match1_id': same_venue.get('matchIndex'), 'date1': same_venue.get('date'),
+            'res1': same_venue.get('score'), 'ah1': same_venue.get('ahLine'),
+            'home_name': same_venue.get('home'), 'away_name': same_venue.get('away'),
+            'stats_rows': same_venue.get('stats_rows') or [],
+        }
+    h2h_general = {}
+    if latest_h2h:
+        h2h_general = {
+            'match6_id': latest_h2h.get('matchIndex'), 'date6': latest_h2h.get('date'),
+            'res6': latest_h2h.get('score'), 'ah6': latest_h2h.get('ahLine'),
+            'h2h_gen_home': latest_h2h.get('home'), 'h2h_gen_away': latest_h2h.get('away'),
+            'stats_rows': latest_h2h.get('stats_rows') or [],
+        }
+
+    return {
+        **match,
+        'id': str(match_id), 'match_id': str(match_id),
+        'home_name': home_name, 'home_team': home_name,
+        'away_name': away_name, 'away_team': away_name,
+        'league_name': current.get('league_name') or match.get('league_name') or match.get('league') or '',
+        'league': current.get('league_name') or match.get('league') or '',
+        'pre_match_context': context,
+        'history_source': 'archivo_local_explorador',
+        'archive_fallback': True,
+        'summary_stats_status': 'archive_partial',
+        'last_home_match': as_previous(home_previous, home_previous_fallback) or {},
+        'last_away_match': as_previous(away_previous, away_previous_fallback) or {},
+        'recent_home_matches': home_venue,
+        'recent_away_matches': away_venue,
+        'recent_home_matches_all': home_all,
+        'recent_away_matches_all': away_all,
+        'recent_home_matches_same_league_specific': home_venue,
+        'recent_away_matches_same_league_specific': away_venue,
+        'recent_home_matches_same_league_general': home_all,
+        'recent_away_matches_same_league_general': away_all,
+        'h2h_stadium': h2h_stadium,
+        'h2h_general': h2h_general,
+        'h2h_col3': {'status': 'not_found', 'stats_rows': []},
+        'comparativas_indirectas': {'left': {}, 'right': {}},
+        'market_analysis_data': {
+            'stadium': ({'date': same_venue.get('date'), 'result': same_venue.get('score')} if same_venue else {}),
+            'general': ({'date': latest_h2h.get('date'), 'result': latest_h2h.get('score')} if latest_h2h else {}),
+        },
+    }
 @app.route('/api/precacheo_scrape_background', methods=['POST'])
 def api_precacheo_scrape_background():
     """Endpoint para iniciar el scrapeo de pre-cacheo en background (con filtros)."""

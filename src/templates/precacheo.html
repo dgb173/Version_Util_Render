@@ -6638,6 +6638,10 @@
 
         function hasDetailedPrecacheData(row) {
             if (!row || typeof row !== 'object') return false;
+            if (row.archive_fallback && row.history_source === 'archivo_local_explorador') {
+                return !!(row.last_home_match?.score || row.last_away_match?.score
+                    || row.recent_home_matches_all?.length || row.recent_away_matches_all?.length);
+            }
             if (row.precache_placeholder || row.summary_stats_status !== 'complete') return false;
             return [
                 'last_home_match', 'last_away_match', 'h2h_col3', 'h2h_stadium',
