@@ -2,10 +2,12 @@
 import gzip
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
 import threading
+import unicodedata
 import zlib
 from pathlib import Path
 from .explorer_movement_index import bucket as movement_bucket, index_row
@@ -18,6 +20,8 @@ _lock = threading.Lock()
 _db_path = None
 _rows = None
 _movement_index_available = False
+_team_history_index_ready = False
+_team_history_index_lock = threading.Lock()
 
 
 def _database():
@@ -105,3 +109,113 @@ def load_page(bucket=None, limit=150, offset=0, movement_filters=None):
                 _rows = json.load(handle)
     candidates = [row for row in _rows if not bucket or row.get('_explorer_bucket') == bucket]
     return candidates[start:start + count]
+
+
+def _team_key(value):
+    text = unicodedata.normalize('NFKD', str(value or '').casefold())
+    text = ''.join(char for char in text if not unicodedata.combining(char))
+    return re.sub(r'[^a-z0-9]+', '', text)
+
+
+def _ensure_team_history_index(conn):
+    """Index archived finished matches by team once per unpacked archive."""
+    global _team_history_index_ready
+    if _team_history_index_ready:
+        return
+    with _team_history_index_lock:
+        if _team_history_index_ready:
+            return
+        conn.execute(
+            'CREATE TABLE IF NOT EXISTS team_history_index '
+            '(team_key TEXT NOT NULL, match_date TEXT, match_id TEXT NOT NULL, '
+            'team_name TEXT NOT NULL, role TEXT NOT NULL, PRIMARY KEY(team_key, match_id, role))'
+        )
+        conn.execute('CREATE INDEX IF NOT EXISTS team_history_recent ON team_history_index(team_key, match_date DESC)')
+        if conn.execute('SELECT COUNT(*) FROM team_history_index').fetchone()[0] == 0:
+            cursor = conn.execute('SELECT match_id, match_date, payload FROM matches')
+            batch = []
+            while True:
+                rows = cursor.fetchmany(800)
+                if not rows:
+                    break
+                for row in rows:
+                    try:
+                        payload = json.loads(zlib.decompress(row['payload']))
+                    except Exception:
+                        continue
+                    match_id = str(row['match_id'] or payload.get('match_id') or '').strip()
+                    date = str(payload.get('match_date') or payload.get('date') or row['match_date'] or '')[:10]
+                    home = str(payload.get('home_team') or payload.get('home_name') or '').strip()
+                    away = str(payload.get('away_team') or payload.get('away_name') or '').strip()
+                    if not match_id:
+                        continue
+                    if home and _team_key(home):
+                        batch.append((_team_key(home), date, match_id, home, 'home'))
+                    if away and _team_key(away):
+                        batch.append((_team_key(away), date, match_id, away, 'away'))
+                if batch:
+                    conn.executemany('INSERT OR IGNORE INTO team_history_index VALUES (?,?,?,?,?)', batch)
+                    batch.clear()
+            conn.commit()
+        _team_history_index_ready = True
+
+
+def load_team_recent_matches(team_name, before_date=None, limit=100):
+    """Return recent finished archive rows for a team without contacting NowGoal."""
+    key = _team_key(team_name)
+    db_path = _database()
+    if not key or not db_path:
+        return []
+    conn = sqlite3.connect(db_path, timeout=15.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        _ensure_team_history_index(conn)
+        sql = (
+            'SELECT m.payload FROM team_history_index i '
+            'JOIN matches m ON m.match_id = i.match_id '
+            'WHERE i.team_key = ?'
+        )
+        params = [key]
+        cutoff = str(before_date or '')[:10]
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', cutoff):
+            sql += ' AND i.match_date < ?'
+            params.append(cutoff)
+        sql += ' ORDER BY i.match_date DESC, i.match_id DESC LIMIT ?'
+        params.append(max(1, min(int(limit or 100), 200)))
+        result = []
+        for row in conn.execute(sql, params):
+            try:
+                payload = json.loads(zlib.decompress(row['payload']))
+            except Exception:
+                continue
+            odds = payload.get('main_match_odds') or {}
+            score = str(payload.get('final_score') or payload.get('score') or '').replace('-', ':')
+            ou_line = odds.get('goals_linea') or payload.get('goal_line')
+            total = None
+            try:
+                left, right = (int(part) for part in score.split(':', 1))
+                total = left + right
+            except (TypeError, ValueError):
+                pass
+            ou_result = None
+            try:
+                line = float(str(ou_line).replace(',', '.'))
+                if total is not None:
+                    ou_result = 'OVER' if total > line else ('UNDER' if total < line else 'PUSH')
+            except (TypeError, ValueError):
+                pass
+            result.append({
+                'matchIndex': str(payload.get('match_id') or payload.get('id') or ''),
+                'date': str(payload.get('match_date') or payload.get('date') or '')[:10],
+                'home': payload.get('home_team') or payload.get('home_name') or '',
+                'away': payload.get('away_team') or payload.get('away_name') or '',
+                'score': score,
+                'score_raw': score.replace(':', '-'),
+                'ahLine': odds.get('ah_linea') or payload.get('handicap') or '-',
+                'ouLine': ou_line or '-',
+                'ou_result': ou_result or 'N/A',
+                'league_id_hist': str(payload.get('league_id') or ''),
+            })
+        return result
+    finally:
+        conn.close()

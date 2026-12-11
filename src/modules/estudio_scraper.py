@@ -2553,6 +2553,7 @@ def _load_main_match_soup(main_match_id: str):
     ]))
     session = get_requests_session_of()
     last_error = None
+    cloudflare_blocked = False
     for host in candidate_hosts:
         main_page_url = f"{host}/match/h2h-{main_match_id}"
         try:
@@ -2564,8 +2565,23 @@ def _load_main_match_soup(main_match_id: str):
             last_error = ValueError(f"Tablas de historial ausentes en {host}")
         except requests.exceptions.RequestException as exc:
             last_error = exc
+            response = getattr(exc, "response", None)
+            response_text = str(getattr(response, "text", "") or "").lower()
+            if getattr(response, "status_code", None) == 403 and (
+                "cloudflare" in response_text
+                or "verificación de seguridad" in response_text
+                or "security check" in response_text
+                or "just a moment" in response_text
+            ):
+                cloudflare_blocked = True
+                logging.warning(
+                    "NowGoal H2H bloqueado por Cloudflare en Render para %s (%s); se usará la caché local si existe",
+                    main_match_id,
+                    host,
+                )
+                break
             logging.warning("NowGoal H2H falló en %s para %s: %s", host, main_match_id, exc)
-    if sync_playwright is not None:
+    if sync_playwright is not None and not cloudflare_blocked:
         try:
             with _playwright_semaphore:
                 with sync_playwright() as playwright:
@@ -2584,6 +2600,17 @@ def _load_main_match_soup(main_match_id: str):
                                     wait_until="domcontentloaded",
                                     timeout=18000,
                                 )
+                                if response and response.status == 403:
+                                    body_preview = " ".join(page.locator("body").inner_text(timeout=1500).split())[:300]
+                                    if "cloudflare" in body_preview.lower() or "verificación de seguridad" in body_preview.lower():
+                                        cloudflare_blocked = True
+                                        last_error = RuntimeError("NowGoal bloqueó la consulta con Cloudflare (HTTP 403)")
+                                        logging.warning(
+                                            "NowGoal H2H bloqueado por Cloudflare en navegador para %s (%s); se omiten los demás mirrors",
+                                            main_match_id,
+                                            host,
+                                        )
+                                        break
                                 page.wait_for_selector(
                                     "#table_v1, #table_v2",
                                     state="attached",
@@ -2608,6 +2635,8 @@ def _load_main_match_soup(main_match_id: str):
                                     page.url,
                                     body_preview,
                                 )
+                                if cloudflare_blocked:
+                                    break
                     finally:
                         browser.close()
         except Exception as exc:

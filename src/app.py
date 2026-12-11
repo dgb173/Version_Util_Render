@@ -58,6 +58,7 @@ from modules.bookie_decoder import analyze_match_bookie_logic
 from modules.scah_analyzer import analizar_partido_scah
 from modules.handicap_similar_analyzer import analizar_partido_handicap_similar
 from modules import team_recent_history
+from modules import explorer_archive
 from modules import pattern_search_v2
 from modules import ficha_completa
 from modules import triangulacion
@@ -6253,7 +6254,7 @@ def api_precacheo_scrape():
 
 @app.route('/api/precacheo_context_fast', methods=['POST'])
 def api_precacheo_context_fast():
-    """Actualiza solo casa/fuera + ultimo H2H y reutiliza el resultado durante 8 horas."""
+    """Devuelve contexto guardado o, si falla NowGoal, historial local del explorador."""
     try:
         payload = request.json or {}
         match_id = "".join(filter(str.isdigit, str(payload.get('match_id') or '')))
@@ -6273,12 +6274,23 @@ def api_precacheo_context_fast():
             context = dict(cached_context)
         else:
             main_odds = existing.get('main_match_odds') or {}
-            context = analizar_contexto_previo_rapido(
-                match_id,
-                current_ah=main_odds.get('ah_linea') or existing.get('handicap'),
-                current_goal_line=main_odds.get('goals_linea') or existing.get('goal_line'),
-                is_neutral_venue=True if existing.get('is_neutral_venue') is True else None,
+            current_ah = main_odds.get('ah_linea') or existing.get('handicap')
+            current_goal_line = main_odds.get('goals_linea') or existing.get('goal_line')
+            # Render está recibiendo retos 403 de Cloudflare en NowGoal. Priorizar el
+            # archivo histórico que ya viaja con la app evita dejar las fichas vacías
+            # y evita esperar a que fallen todos los mirrors y Chromium.
+            context = _build_local_precache_context(
+                match_id, existing, current_ah, current_goal_line,
             )
+            if context:
+                is_cached = True
+            else:
+                context = analizar_contexto_previo_rapido(
+                    match_id,
+                    current_ah=current_ah,
+                    current_goal_line=current_goal_line,
+                    is_neutral_venue=True if existing.get('is_neutral_venue') is True else None,
+                )
         if not context or context.get('error'):
             return jsonify({'error': (context or {}).get('error', 'No se pudo generar el contexto')}), 500
 
@@ -6306,11 +6318,97 @@ def api_precacheo_context_fast():
             'status': 'success',
             'context': context,
             'cached': is_cached,
+            'source': context.get('history_source') or ('cache' if is_cached else 'nowgoal'),
             'elapsed_seconds': context.get('elapsed_seconds'),
         })
     except Exception as exc:
         logging.exception('Error en /api/precacheo_context_fast')
         return jsonify({'error': str(exc)}), 500
+
+
+def _build_local_precache_context(match_id, match, current_ah=None, current_goal_line=None):
+    """Build useful team histories from finished matches already archived by Explorer."""
+    home_name = str(match.get('home_name') or match.get('home_team') or '').strip()
+    away_name = str(match.get('away_name') or match.get('away_team') or '').strip()
+    if not home_name or not away_name:
+        return None
+
+    raw_date = str(match.get('match_date') or match.get('start_time') or match.get('time') or '')
+    cutoff_date = ''
+    try:
+        parsed_date = datetime.datetime.fromisoformat(raw_date.replace('Z', '+00:00'))
+        cutoff_date = parsed_date.date().isoformat()
+    except (TypeError, ValueError):
+        for date_format in ('%m/%d/%Y', '%d/%m/%Y', '%Y/%m/%d'):
+            try:
+                cutoff_date = datetime.datetime.strptime(raw_date[:10], date_format).date().isoformat()
+                break
+            except (TypeError, ValueError):
+                continue
+
+    home_all = explorer_archive.load_team_recent_matches(home_name, cutoff_date, limit=100)
+    away_all = explorer_archive.load_team_recent_matches(away_name, cutoff_date, limit=100)
+    if not home_all and not away_all:
+        return None
+
+    from modules.explorer_archive import _team_key
+    home_key, away_key = _team_key(home_name), _team_key(away_name)
+    home_at_home = [row for row in home_all if _team_key(row.get('home')) == home_key]
+    away_away = [row for row in away_all if _team_key(row.get('away')) == away_key]
+    common = [row for row in home_all if (
+        (_team_key(row.get('home')) == home_key and _team_key(row.get('away')) == away_key)
+        or (_team_key(row.get('away')) == home_key and _team_key(row.get('home')) == away_key)
+    )]
+    h2h_data = {'all_matches': common}
+    previous = None
+    if common:
+        latest = common[0]
+        previous = {
+            'match_id': latest.get('matchIndex'),
+            'date': latest.get('date'),
+            'home_name': latest.get('home'),
+            'away_name': latest.get('away'),
+            'score': latest.get('score'),
+            'ah_line': latest.get('ahLine'),
+            'home_matches': [],
+            'away_matches': [],
+        }
+
+    now_epoch = int(time.time())
+    try:
+        ah_value = parse_ah_to_number_of(str(current_ah or ''))
+    except Exception:
+        ah_value = None
+    try:
+        ou_value = parse_ah_to_number_of(str(current_goal_line or ''))
+    except Exception:
+        ou_value = None
+    current = {
+        'match_id': str(match_id),
+        'date': cutoff_date or raw_date,
+        'home_name': home_name,
+        'away_name': away_name,
+        'league_id': str(match.get('league_id') or ''),
+        'league_name': match.get('league_name') or match.get('league') or '',
+        'is_neutral_venue': bool(match.get('is_neutral_venue')),
+        'ah_line': ah_value,
+        'goal_line': ou_value,
+        'home_matches': home_at_home,
+        'away_matches': away_away,
+        'home_matches_all': home_all,
+        'away_matches_all': away_all,
+    }
+    return {
+        'context_data_version': 2,
+        'current': current,
+        'previous': previous,
+        'h2h_data': h2h_data,
+        'history_source': 'archivo_local_explorador',
+        'generated_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'generated_at_epoch': now_epoch,
+        'cache_ttl_hours': 8,
+        'elapsed_seconds': 0,
+    }
 
 
 
