@@ -2541,17 +2541,33 @@ def extract_comparative_match_of(soup, table_id, main_team, opponent, league_id,
 
 
 def _load_main_match_soup(main_match_id: str):
-    main_page_url = f"{BASE_URL_OF}/match/h2h-{main_match_id}"
+    candidate_hosts = list(dict.fromkeys([
+        "https://live.nowgoal.life",
+        BASE_URL_OF.rstrip("/"),
+        "https://www.nowgoal.net",
+        "https://nowgoal.net",
+        "https://www.nowgoal2.top",
+        "https://nowgoal2.top",
+        "https://live10.goaloo28.com",
+        "https://live1.goaloo28.com",
+    ]))
     session = get_requests_session_of()
-    for attempt in range(2):
+    last_error = None
+    for host in candidate_hosts:
+        main_page_url = f"{host}/match/h2h-{main_match_id}"
         try:
-            response = session.get(main_page_url, timeout=REQUEST_TIMEOUT_SECONDS, verify=False)
+            response = session.get(main_page_url, timeout=(4.0, REQUEST_TIMEOUT_SECONDS), verify=False)
             response.raise_for_status()
-            return BeautifulSoup(response.text, "lxml")
-        except requests.exceptions.Timeout:
-            if attempt:
-                raise
-            time.sleep(0.4)
+            soup = BeautifulSoup(response.text, "lxml")
+            if soup.find("table", id="table_v1") or soup.find("table", id="table_v2"):
+                return soup
+            last_error = ValueError(f"Tablas de historial ausentes en {host}")
+        except requests.exceptions.RequestException as exc:
+            last_error = exc
+            logging.warning("NowGoal H2H falló en %s para %s: %s", host, main_match_id, exc)
+    if last_error:
+        raise last_error
+    raise RuntimeError(f"No se pudo cargar el H2H {main_match_id} desde ningún dominio disponible")
 
 from pathlib import Path
 
