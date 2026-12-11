@@ -6229,6 +6229,33 @@ def api_precacheo_scrape():
                 key: value for key, value in stored_match.items()
                 if value not in (None, '', [], {})
             })
+
+            # Si el archivo de Pre-Cacheo ya tiene la ficha completa, conservarla.
+            # Recalcular solo desde Explorer puede borrar el histórico de equipos
+            # que existe en el snapshot local pero no en explorer_full.sqlite.gz.
+            complete_sections = (
+                'last_home_match', 'last_away_match', 'h2h_col3', 'h2h_stadium',
+                'h2h_general', 'comparativas_indirectas', 'recent_home_matches',
+                'recent_away_matches',
+            )
+            has_complete_stored_history = (
+                stored_match.get('summary_stats_status') == 'complete'
+                and not stored_match.get('precache_placeholder')
+                and all(section in stored_match for section in complete_sections)
+            )
+            if has_complete_stored_history:
+                response_match = _compact_precacheo_match_for_list(stored_match)
+                response_match.update({
+                    'id': str(match_id), 'match_id': str(match_id),
+                    'home_team': stored_match.get('home_team') or stored_match.get('home_name') or '',
+                    'away_team': stored_match.get('away_team') or stored_match.get('away_name') or '',
+                    'league': stored_match.get('league') or stored_match.get('league_name') or '',
+                })
+                return jsonify({
+                    'status': 'success', 'match': response_match,
+                    'source': 'archivo_local_precacheo',
+                })
+
             if not (metadata.get('home_name') or metadata.get('home_team')) or not (metadata.get('away_name') or metadata.get('away_team')):
                 try:
                     upcoming = pending_results_query.fetch_upcoming_page(page=1, per_page=2000)
