@@ -2570,32 +2570,43 @@ def _load_main_match_soup(main_match_id: str):
             with _playwright_semaphore:
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch(headless=True)
-                    page = browser.new_page(
-                        user_agent=REQUEST_HEADERS["User-Agent"],
-                        locale="es-ES",
-                    )
+                    page = browser.new_page(locale="es-ES")
                     try:
                         for host in candidate_hosts:
+                            response = None
                             try:
-                                page.goto(
+                                page.set_extra_http_headers({
+                                    "Accept-Language": REQUEST_HEADERS["Accept-Language"],
+                                    "Referer": f"{host}/",
+                                })
+                                response = page.goto(
                                     f"{host}/match/h2h-{main_match_id}",
                                     wait_until="domcontentloaded",
                                     timeout=18000,
                                 )
                                 page.wait_for_selector(
                                     "#table_v1, #table_v2",
-                                    timeout=7000,
+                                    state="attached",
+                                    timeout=10000,
                                 )
                                 soup = BeautifulSoup(page.content(), "lxml")
                                 if soup.find("table", id="table_v1") or soup.find("table", id="table_v2"):
                                     return soup
                             except Exception as exc:
                                 last_error = exc
+                                try:
+                                    body_preview = " ".join(page.locator("body").inner_text(timeout=1500).split())[:300]
+                                except Exception:
+                                    body_preview = ""
                                 logging.warning(
-                                    "NowGoal H2H en navegador falló en %s para %s: %s",
+                                    "NowGoal H2H en navegador falló en %s para %s: %s; status=%s; title=%s; url=%s; body=%s",
                                     host,
                                     main_match_id,
                                     exc,
+                                    response.status if response else None,
+                                    page.title(),
+                                    page.url,
+                                    body_preview,
                                 )
                     finally:
                         browser.close()
