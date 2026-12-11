@@ -2565,6 +2565,43 @@ def _load_main_match_soup(main_match_id: str):
         except requests.exceptions.RequestException as exc:
             last_error = exc
             logging.warning("NowGoal H2H falló en %s para %s: %s", host, main_match_id, exc)
+    if sync_playwright is not None:
+        try:
+            with _playwright_semaphore:
+                with sync_playwright() as playwright:
+                    browser = playwright.chromium.launch(headless=True)
+                    page = browser.new_page(
+                        user_agent=REQUEST_HEADERS["User-Agent"],
+                        locale="es-ES",
+                    )
+                    try:
+                        for host in candidate_hosts:
+                            try:
+                                page.goto(
+                                    f"{host}/match/h2h-{main_match_id}",
+                                    wait_until="domcontentloaded",
+                                    timeout=18000,
+                                )
+                                page.wait_for_selector(
+                                    "#table_v1, #table_v2",
+                                    timeout=7000,
+                                )
+                                soup = BeautifulSoup(page.content(), "lxml")
+                                if soup.find("table", id="table_v1") or soup.find("table", id="table_v2"):
+                                    return soup
+                            except Exception as exc:
+                                last_error = exc
+                                logging.warning(
+                                    "NowGoal H2H en navegador falló en %s para %s: %s",
+                                    host,
+                                    main_match_id,
+                                    exc,
+                                )
+                    finally:
+                        browser.close()
+        except Exception as exc:
+            last_error = exc
+            logging.warning("No se pudo iniciar navegador para H2H %s: %s", main_match_id, exc)
     if last_error:
         raise last_error
     raise RuntimeError(f"No se pudo cargar el H2H {main_match_id} desde ningún dominio disponible")
