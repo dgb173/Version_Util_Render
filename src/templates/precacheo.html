@@ -6688,11 +6688,12 @@
             const concurrency = Math.max(1, parseInt(PRECACHEO_AUTO_SCRAPE_CONCURRENCY, 10) || 1);
             while (autoScrapeActive < concurrency && autoScrapeQueue.length) {
                 const matchId = autoScrapeQueue.shift();
+                const matchData = (typeof precacheoData !== 'undefined' && precacheoData[matchId]) || {};
                 autoScrapeActive++;
                 fetch('/api/precacheo_scrape', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ match_id: matchId })
+                    body: JSON.stringify({ match_id: matchId, match_data: matchData })
                 }).then(async response => {
                     const data = await response.json();
                     if (!response.ok || data.error || !data.match) {

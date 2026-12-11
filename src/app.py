@@ -6241,7 +6241,13 @@ def api_precacheo_scrape():
             # Render no puede completar algunas fichas cuando NowGoal devuelve 403.
             # Enriquecer la fila con el archivo local de partidos ya terminado para
             # que el historial y las columnas Previa no sigan apareciendo vacíos.
-            metadata = data_manager.get_precacheo_match(match_id) or sql_store.get_match(match_id) or {}
+            request_match = data.get('match_data') if isinstance(data.get('match_data'), dict) else {}
+            stored_match = data_manager.get_precacheo_match(match_id) or sql_store.get_match(match_id) or {}
+            metadata = dict(request_match)
+            metadata.update({
+                key: value for key, value in stored_match.items()
+                if value not in (None, '', [], {})
+            })
             if not (metadata.get('home_name') or metadata.get('home_team')) or not (metadata.get('away_name') or metadata.get('away_team')):
                 try:
                     upcoming = pending_results_query.fetch_upcoming_page(page=1, per_page=2000)
