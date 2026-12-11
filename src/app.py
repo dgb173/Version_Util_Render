@@ -6263,6 +6263,19 @@ def api_precacheo_context_fast():
 
         force_refresh = bool(payload.get('force_refresh') or payload.get('refresh'))
         existing = data_manager.get_precacheo_match(match_id) or sql_store.get_match(match_id) or {}
+        if not (existing.get('home_name') or existing.get('home_team')) or not (existing.get('away_name') or existing.get('away_team')):
+            # Algunos próximos vienen del snapshot paginado, no del payload completo
+            # de SQL. Recuperar la fila visible para poder consultar el archivo local.
+            try:
+                upcoming = pending_results_query.fetch_upcoming_page(page=1, per_page=2000)
+                listed_match = next((
+                    row for row in upcoming.get('matches', [])
+                    if str(row.get('match_id') or row.get('id') or '') == match_id
+                ), None)
+                if listed_match:
+                    existing = {**existing, **listed_match}
+            except Exception as lookup_exc:
+                logging.warning('No se pudo resolver el partido %s desde la lista de próximos: %s', match_id, lookup_exc)
         cached_context = existing.get('pre_match_context') or {}
         cached_current = cached_context.get('current') or {}
         home_fallback = existing.get('recent_home_matches_all') or existing.get('recent_home_matches') or []
@@ -6346,12 +6359,16 @@ def _build_local_precache_context(match_id, match, current_ah=None, current_goal
             except (TypeError, ValueError):
                 continue
 
+    from modules.explorer_archive import _team_key
     home_all = explorer_archive.load_team_recent_matches(home_name, cutoff_date, limit=100)
     away_all = explorer_archive.load_team_recent_matches(away_name, cutoff_date, limit=100)
     if not home_all and not away_all:
+        logging.info(
+            'Sin partidos en archivo local para %s (%s) vs %s (%s), fecha=%s',
+            home_name, _team_key(home_name), away_name, _team_key(away_name), cutoff_date,
+        )
         return None
 
-    from modules.explorer_archive import _team_key
     home_key, away_key = _team_key(home_name), _team_key(away_name)
     home_at_home = [row for row in home_all if _team_key(row.get('home')) == home_key]
     away_away = [row for row in away_all if _team_key(row.get('away')) == away_key]
