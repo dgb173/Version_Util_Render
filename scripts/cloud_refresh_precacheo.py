@@ -158,10 +158,11 @@ def _validate_outputs(max_json_bytes: int) -> dict:
     finished = root_snapshot.get("finished_matches")
     if not isinstance(upcoming, list) or not isinstance(finished, list):
         raise RefreshError("El snapshot no contiene listas upcoming/finished válidas")
-    if not upcoming:
+    minimum = max(1, int(os.getenv('PRECACHEO_MIN_UPCOMING', '20')))
+    if len(upcoming) < minimum:
         raise RefreshError(
-            "El scraper devolvió cero partidos próximos; se cancela el push "
-            "para no reemplazar Render con un snapshot vacío"
+            f"El scraper solo conserva {len(upcoming)} próximos (mínimo {minimum}); "
+            "se cancela el push para no reemplazar Render con un snapshot degradado"
         )
 
     precache = _load_json(PRECACHE_FILE)

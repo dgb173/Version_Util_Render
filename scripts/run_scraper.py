@@ -232,6 +232,11 @@ async def main():
         
         print(f"Scraping de listas finalizado. {len(proximos)} partidos próximos y {len(finalizados)} finalizados.")
         if not proximos:
+            if os.getenv('GITHUB_ACTIONS'):
+                raise RuntimeError(
+                    'DESCARGA FALLIDA: NowGoal devolvió cero próximos. '
+                    'Se cancela la publicación cloud; el snapshot anterior no es una descarga nueva.'
+                )
             if not saved_upcoming:
                 raise RuntimeError(
                     "NowGoal no devolvió partidos próximos y no hay un snapshot futuro válido para recuperar."
@@ -247,6 +252,13 @@ async def main():
         proximos = proximos  # No extraction cap; Render window is applied separately.
         finalizados = filter_youth_matches(finalizados)
         print(f"Después de filtrar: {len(proximos)} próximos y {len(finalizados)} finalizados.")
+        if os.getenv('GITHUB_ACTIONS'):
+            minimum = max(1, int(os.getenv('PRECACHEO_MIN_UPCOMING', '20')))
+            if len(proximos) < minimum:
+                raise RuntimeError(
+                    f'DESCARGA INCOMPLETA: {len(proximos)} próximos, mínimo cloud {minimum}. '
+                    'Se conserva la versión publicada y se marca la ejecución como fallida.'
+                )
 
         # Creamos un diccionario con todos los datos
         scraped_data = {
