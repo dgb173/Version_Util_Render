@@ -254,9 +254,11 @@ async def main():
         print(f"Después de filtrar: {len(proximos)} próximos y {len(finalizados)} finalizados.")
         if os.getenv('GITHUB_ACTIONS'):
             minimum = max(1, int(os.getenv('PRECACHEO_MIN_UPCOMING', '20')))
-            if len(proximos) < minimum:
+            degraded = len(saved_upcoming) >= 80 and len(proximos) < len(saved_upcoming) * 0.25
+            if len(proximos) < minimum or degraded:
                 raise RuntimeError(
-                    f'DESCARGA INCOMPLETA: {len(proximos)} próximos, mínimo cloud {minimum}. '
+                    f'DESCARGA INCOMPLETA: {len(proximos)} próximos, mínimo cloud {minimum}, '
+                    f'anteriores aún futuros {len(saved_upcoming)}. '
                     'Se conserva la versión publicada y se marca la ejecución como fallida.'
                 )
 

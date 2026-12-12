@@ -1,10 +1,37 @@
 import datetime as dt
 import json
+import asyncio
+from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from scripts import cloud_refresh_precacheo as refresh
 from src.modules import pending_results_query as query
+
+
+@pytest.mark.parametrize('received', [0, 4, 30])
+def test_cloud_scrape_failure_never_saves_reused_or_depleted_snapshot(monkeypatch, received):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'scripts'))
+    from scripts import run_scraper as scraper
+
+    async def upcoming(**kwargs):
+        return [{'id': str(n)} for n in range(received)]
+
+    async def finished(**kwargs):
+        return []
+
+    writer = Mock()
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    monkeypatch.setenv('PRECACHEO_MIN_UPCOMING', '20')
+    monkeypatch.setattr(scraper, '_saved_upcoming_snapshot', lambda: [{'id': str(n)} for n in range(733)])
+    monkeypatch.setattr(scraper, 'cleanup_precacheo_stale', lambda *args: None)
+    monkeypatch.setattr(scraper, 'get_main_page_matches_async', upcoming)
+    monkeypatch.setattr(scraper, 'get_main_page_finished_matches_async', finished)
+    monkeypatch.setattr(scraper.sql_store, 'set_json_state', writer)
+    with pytest.raises(RuntimeError, match='DESCARGA'):
+        asyncio.run(scraper.main())
+    writer.assert_not_called()
 
 
 def test_rejects_nonempty_but_degraded_snapshot(monkeypatch, tmp_path):
