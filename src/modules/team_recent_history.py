@@ -807,22 +807,22 @@ def get_team_recent_history(
     resolved_team_id = team_id
 
     if should_fetch_live:
-        # Intentar consultar directamente NowGoal mediante H2H de clean_mid o lookup_parent_id
-        live_matches = fetch_live_team_matches_via_h2h(clean_team, match_id=clean_mid, parent_match_id=lookup_parent_id)
-        if live_matches:
-            raw_matches = live_matches
-            is_live_loaded = True
-        elif force_live:
+        if force_live:
+            # The H2H of a historical reference is frozen at that match. Refresh
+            # from the team's current schedule first, even if the old H2H loads.
             if not resolved_team_id:
                 resolved_team_id = resolve_team_id(clean_team, parent_match_id=lookup_parent_id, parent_data=parent_data, match_id=clean_mid)
             if resolved_team_id:
-                try:
-                    fallback_matches = fetch_live_team_matches(clean_team, resolved_team_id)
-                    if fallback_matches:
-                        raw_matches = fallback_matches
-                        is_live_loaded = True
-                except Exception as exc:
-                    LOGGER.warning("Error en fetch_live_team_matches fallback para %s: %s", clean_team, exc)
+                raw_matches = fetch_live_team_matches(clean_team, resolved_team_id) or []
+                is_live_loaded = bool(raw_matches)
+            if not raw_matches:
+                raw_matches = fetch_live_team_matches_via_h2h(clean_team, match_id=clean_mid, parent_match_id=lookup_parent_id) or []
+                # An old H2H is useful fallback data, but cannot confirm freshness.
+        else:
+            live_matches = fetch_live_team_matches_via_h2h(clean_team, match_id=clean_mid, parent_match_id=lookup_parent_id)
+            if live_matches:
+                raw_matches = live_matches
+                is_live_loaded = True
 
     # 3. Respaldo adicional con parent_data si no se cargó nada en vivo
     if not raw_matches and parent_data:
@@ -1028,6 +1028,8 @@ def get_team_recent_history(
         "team_name": clean_team,
         "team_id": resolved_team_id,
         "is_live": is_live_loaded,
+        "live_requested": bool(force_live or force_refresh),
+        "refresh_status": "updated" if is_live_loaded else "unavailable" if (force_live or force_refresh) else "saved",
         "opponent_name": opponent_name,
         "opponent_is_home": opponent_is_home,
         "is_neutral_venue": is_neutral,
@@ -1040,11 +1042,9 @@ def get_team_recent_history(
         "stats_away": calc_stats(away_subset),
     }
 
-    # Guardar en cache
-    cache[cache_key] = {
-        "timestamp": time.time(),
-        "data": result_data,
-    }
-    _write_cache(cache)
+    # Do not stamp a failed refresh as a new successful cache entry.
+    if not (force_live or force_refresh) or is_live_loaded:
+        cache[cache_key] = {"timestamp": time.time(), "data": result_data}
+        _write_cache(cache)
 
     return {"status": "success", "cached": False, **result_data}
