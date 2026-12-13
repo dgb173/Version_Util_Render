@@ -1,0 +1,12 @@
+name: Diagnosticar fuente de partidos
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -u scripts/diagnose_nowgoal.py
