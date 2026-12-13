@@ -7,6 +7,10 @@ import urllib.error
 import urllib.request
 
 HOSTS = (
+    "https://live.goaloo.live",
+    "https://www.thscore99.com",
+    "https://m.nowgoal.net",
+    "https://liveapi.futebolscore88.com",
     "https://www.nowgoal.net",
     "https://nowgoal.net",
     "https://live.nowgoal.life",
@@ -78,5 +82,5 @@ if __name__ == "__main__":
                 print(json.dumps({"host": host, "error": str(error)}), flush=True)
     else:
         with ThreadPoolExecutor(max_workers=5) as executor:
-            for result in executor.map(check, [(h, p) for h in HOSTS for p in PATHS]):
+            for result in executor.map(check, [(h, p) for h in HOSTS[:4] for p in PATHS]):
                 print(json.dumps(result), flush=True)

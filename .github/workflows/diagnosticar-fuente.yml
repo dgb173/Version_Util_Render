@@ -19,7 +19,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install curl_cffi
       - run: python -u scripts/diagnose_nowgoal.py
-        env:
-          SOURCE_CLIENT: curl
