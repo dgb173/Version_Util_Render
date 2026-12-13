@@ -10,11 +10,17 @@ HOSTS = (
     "https://www.nowgoal.net",
     "https://nowgoal.net",
     "https://live.nowgoal.life",
-    "https://www.nowgoal19.top",
+    "https://www.nowgoal17.top",
+    "https://www.nowgoal16.top",
+    "https://nowgoal831.com",
+    "https://nowgoal828.com",
+    "https://nowgoal888.com",
+    "https://www.nowgoal15.top",
+    "https://www.nowgoal26.com",
     "https://live10.goaloo28.com",
     "https://live1.goaloo28.com",
 )
-PATHS = ("/", "/gf/data/bf_en-idn.js", "/gf/data/bf_en-idn1.js",
+PATHS = ("/", "/gf/data/bf_en-idn.js", "/gf/data/finish/bf_en-idn.js",
          "/gf/data/odds/en/goal8.xml", "/match/h2h-3085423")
 
 

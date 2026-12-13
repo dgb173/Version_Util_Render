@@ -5,11 +5,18 @@ permissions:
   contents: read
 jobs:
   source:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-14]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: scripts/diagnose_nowgoal.py
           sparse-checkout-cone-mode: false
-      - run: python3 -u scripts/diagnose_nowgoal.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -u scripts/diagnose_nowgoal.py
