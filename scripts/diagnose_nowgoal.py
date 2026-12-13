@@ -50,13 +50,33 @@ def check(pair):
             if len(body) < 100:
                 result["message"] = body.decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
-        result.update(status=error.code)
+        result.update(status=error.code, server=error.headers.get("Server"),
+                      preview=error.read(350).decode("utf-8", "replace"))
     except Exception as error:
         result.update(error=str(error))
     return result
 
 
 if __name__ == "__main__":
-    with ThreadPoolExecutor(max_workers=5) as executor:
-        for result in executor.map(check, [(h, p) for h in HOSTS for p in PATHS]):
-            print(json.dumps(result), flush=True)
+    import os
+    if os.getenv("SOURCE_CLIENT") == "curl":
+        from curl_cffi import requests
+        for host in ("https://www.nowgoal.net", "https://live.nowgoal.life", "https://live10.goaloo28.com"):
+            try:
+                session = requests.Session(impersonate="chrome")
+                home = session.get(host + "/", timeout=15)
+                print(json.dumps({"url": host, "client": "curl", "status": home.status_code,
+                                  "bytes": len(home.content), "server": home.headers.get("server"),
+                                  "preview": home.text[:250] if home.status_code != 200 else ""}), flush=True)
+                for path in ("/gf/data/bf_en-idn.js", "/gf/data/finish/bf_en-idn.js", "/match/h2h-3085423"):
+                    response = session.get(home.url.rstrip("/") + path, headers={"Referer": home.url}, timeout=15)
+                    print(json.dumps({"url": response.url, "client": "curl", "status": response.status_code,
+                                      "bytes": len(response.content), "rows": response.text.count("A["),
+                                      "history": "table_v1" in response.text,
+                                      "preview": response.text[:250] if response.status_code != 200 else ""}), flush=True)
+            except Exception as error:
+                print(json.dumps({"host": host, "error": str(error)}), flush=True)
+    else:
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            for result in executor.map(check, [(h, p) for h in HOSTS for p in PATHS]):
+                print(json.dumps(result), flush=True)
