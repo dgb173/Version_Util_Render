@@ -20,3 +20,5 @@ jobs:
         with:
           python-version: "3.11"
       - run: python -u scripts/diagnose_nowgoal.py
+        env:
+          SOURCE_CLIENT: regional

@@ -66,7 +66,26 @@ def check(pair):
 
 if __name__ == "__main__":
     import os
-    if os.getenv("SOURCE_CLIENT") == "curl":
+    if os.getenv("SOURCE_CLIENT") == "regional":
+        for host in ("https://th.thscore.today", "https://www.thscore5.com"):
+            opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            headers = {"User-Agent": "Mozilla/5.0", "Referer": host + "/"}
+            for path, data in (("/Ajax/SetLanguage", b"module=1"), ("/", None),
+                               ("/gf/data/bf_en-idn.js", None),
+                               ("/gf/data/bf_th.js", None),
+                               ("/gf/data/finish/bf_en-idn.js", None),
+                               ("/gf/data/finish/bf_th.js", None),
+                               ("/match/h2h-3085423", None)):
+                try:
+                    with opener.open(urllib.request.Request(host + path, data=data, headers=headers), timeout=12) as response:
+                        body = response.read().decode("utf-8-sig", "replace")
+                        import re
+                        print(json.dumps({"url": host + path, "status": response.status, "bytes": len(body),
+                                          "rows": body.count("A["), "home": re.findall(r"hName:\s*'([^']*)'", body)[:1],
+                                          "data_paths": re.findall(r"(?:_bfTxtByTime|_scoreTxt)\s*=\s*[\"']([^\"']+)", body)}), flush=True)
+                except Exception as error:
+                    print(json.dumps({"url": host + path, "error": str(error)}), flush=True)
+    elif os.getenv("SOURCE_CLIENT") == "curl":
         from curl_cffi import requests
         for host in ("https://www.nowgoal.net", "https://live.nowgoal.life", "https://live10.goaloo28.com"):
             try:
