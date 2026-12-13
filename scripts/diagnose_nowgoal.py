@@ -7,6 +7,9 @@ import urllib.error
 import urllib.request
 
 HOSTS = (
+    "https://th.thscore.today",
+    "https://www.thscore5.com",
+    "https://live.thscore.cc",
     "https://live.goaloo.live",
     "https://www.thscore99.com",
     "https://m.nowgoal.net",
