@@ -2861,7 +2861,8 @@ def _analizar_partido_completo_unlocked(match_id: str, force_refresh: bool = Fal
         df = get_match_progression_stats_data(str(match_id_value))
         return _df_to_rows(df)
 
-    main_match_stats = get_stats_rows(main_match_id)
+    # Future matches have no progression statistics; query only completed references.
+    main_match_stats = get_stats_rows(main_match_id) if re.fullmatch(r"\d+\s*[:-]\s*\d+", str(final_score or '').strip()) else []
     last_home_match_stats = get_stats_rows((last_home_match or {}).get('match_id'))
     last_away_match_stats = get_stats_rows((last_away_match or {}).get('match_id'))
     h2h_col3_stats = get_stats_rows((details_h2h_col3 or {}).get('match_id'))

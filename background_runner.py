@@ -4,6 +4,7 @@ import datetime
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 
@@ -22,6 +23,27 @@ from modules.match_clock import schedule_fields, sync_schedule  # noqa: E402
 def _get_analizar_partido_completo():
     from modules.estudio_scraper import analizar_partido_completo
     return analizar_partido_completo
+
+
+def _atomic_json(path, payload):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + '.tmp')
+    with temp.open('w', encoding='utf-8') as stream:
+        json.dump(payload, stream, ensure_ascii=False, separators=(',', ':'))
+    temp.replace(path)
+
+
+def _wait_for_results(futures, interval=15):
+    pending = set(futures)
+    started = time.monotonic()
+    while pending:
+        done, pending = concurrent.futures.wait(pending, timeout=interval,
+            return_when=concurrent.futures.FIRST_COMPLETED)
+        if not done:
+            print(f"En curso: esperando respuestas de {len(pending)} partidos; "
+                  f"transcurridos {int(time.monotonic()-started)} s. Los guardados se conservan.", flush=True)
+        yield from done
 
 
 def _load_jobs(job_file: Path):
@@ -99,7 +121,8 @@ def _process_match(match_id: str, job_meta: dict = None, defer_summary_stats: bo
             include_summary_stats=not defer_summary_stats,
         )
         if not match_data or match_data.get("error"):
-            return False, match_id, "scrape_error", None
+            detail = match_data.get('error') if isinstance(match_data, dict) else None
+            return False, match_id, str(detail or "scrape_error"), None
 
         # El scrape puede devolver identidad y cuotas aunque haya quedado a medias.
         # No persistirlo como trabajo terminado: la siguiente ejecución debe reintentarlo.
@@ -223,6 +246,8 @@ def parse_args():
         default=None,
         help="Ruta donde escribir el JSON de salida con los partidos analizados.",
     )
+    parser.add_argument('--progress-file', default=None,
+        help='Estado de progreso JSON; por defecto se guarda junto a la cola.')
     return parser.parse_args()
 
 
@@ -262,6 +287,17 @@ def main():
     skipped = 0
     failed = 0
     saved_matches = []
+    progress_path = Path(args.progress_file) if args.progress_file else job_file.with_suffix('.progress.json')
+    started = time.monotonic()
+
+    def checkpoint(status='running'):
+        _atomic_json(progress_path, dict(status=status,total=total,completed=completed,
+            ok=ok,skipped=skipped,failed=failed,elapsed_seconds=round(time.monotonic()-started,1),
+            updated_at=datetime.datetime.now(datetime.timezone.utc).isoformat()))
+        if args.output_json:
+            _atomic_json(args.output_json, saved_matches)
+
+    checkpoint()
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
         futures = {
@@ -269,7 +305,7 @@ def main():
             for mid in match_ids
         }
 
-        for future in concurrent.futures.as_completed(futures):
+        for future in _wait_for_results(futures):
             completed += 1
             success, mid, info, match_payload = future.result()
             if success:
@@ -285,17 +321,19 @@ def main():
             if completed % flush_every == 0 or completed == total:
                 print(
                     f"Progreso: {completed}/{total} "
-                    f"(ok={ok}, skip={skipped}, fail={failed})"
+                    f"(ok={ok}, skip={skipped}, fail={failed})",
+                    flush=True,
                 )
+                checkpoint()
 
     if args.output_json:
         out_path = Path(args.output_json)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        with out_path.open("w", encoding="utf-8") as fh:
-            json.dump(saved_matches, fh, ensure_ascii=False, indent=2)
+        _atomic_json(out_path, saved_matches)
         print(f"Salida exportada a {out_path} ({len(saved_matches)} partidos)")
 
     _cleanup_precacheo_stale()
+    checkpoint('complete' if failed == 0 else 'partial')
     print(f"Finalizado. ok={ok}, skip={skipped}, fail={failed}, total={total}")
     return 0 if failed == 0 else 1
 
