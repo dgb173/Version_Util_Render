@@ -1,6 +1,7 @@
 """Bounded, read-only source checks from the same runner used by the bot."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import http.cookiejar
 import time
 import urllib.error
 import urllib.request
@@ -28,7 +29,14 @@ def check(pair):
     })
     result = {"url": url}
     try:
-        with urllib.request.urlopen(request, timeout=12) as response:
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        if "/gf/" in path:
+            try:
+                with opener.open(urllib.request.Request(host + "/", headers=dict(request.header_items())), timeout=12) as home:
+                    result["home_status"] = home.status
+            except urllib.error.HTTPError as error:
+                result["home_status"] = error.code
+        with opener.open(request, timeout=12) as response:
             body = response.read(2_000_000)
             result.update(status=response.status, final_url=response.url,
                           bytes=len(body), rows=body.count(b"A["),

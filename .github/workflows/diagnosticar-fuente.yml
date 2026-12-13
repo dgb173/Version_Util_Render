@@ -9,4 +9,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/diagnose_nowgoal.py
+          sparse-checkout-cone-mode: false
       - run: python3 -u scripts/diagnose_nowgoal.py
