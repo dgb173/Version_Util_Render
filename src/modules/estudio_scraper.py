@@ -34,7 +34,11 @@ except ImportError:
 
 
 # --- CONFIGURACIÓN GLOBAL ---
-BASE_URL_OF = os.getenv("NOWGOAL_BASE_URL", "https://www.nowgoal.net").rstrip("/")
+REGIONAL = os.getenv("GITHUB_ACTIONS") == "true"
+if REGIONAL:
+    from .fixture_names import teams, leagues
+
+BASE_URL_OF = os.getenv("NOWGOAL_BASE_URL", "https://www.thscore5.com" if REGIONAL else "https://www.nowgoal.net").rstrip("/")
 SELENIUM_TIMEOUT_SECONDS_OF = 10
 PLACEHOLDER_NODATA = "*(No disponible)*"
 REQUEST_TIMEOUT_SECONDS = 10
@@ -1399,7 +1403,7 @@ def get_h2h_details_for_original_logic_of(key_match_id, rival_a_id, rival_b_id, 
         session = get_requests_session_of()
         response = session.get(url, timeout=(5.0, 18.0), verify=False)
         response.raise_for_status()
-        soup = BeautifulSoup(response.text, "lxml")
+        soup = _history_soup(response.text)
         
         # Extraer odds del script Vs_hOdds
         odds_map = extract_vs_odds(soup)
@@ -1482,6 +1486,10 @@ def get_team_league_info_from_script_of(soup):
     home_name = find_val(r"hName:\s*" + js_string) or "N/A"
     away_name = find_val(r"gName:\s*" + js_string) or "N/A"
     league_name = find_val(r"lName:\s*" + js_string) or "N/A"
+    if REGIONAL:
+        home_name = teams.get(home_id, home_name)
+        away_name = teams.get(away_id, away_name)
+        league_name = leagues.get(league_id, league_name)
     return home_id, away_id, league_id, home_name, away_name, league_name
 
 def _parse_date_ddmmyyyy(d: str) -> tuple:
@@ -2540,10 +2548,20 @@ def extract_comparative_match_of(soup, table_id, main_team, opponent, league_id,
     return match_diff_league
 
 
+def _history_soup(content):
+    soup = BeautifulSoup(content, "lxml")
+    if REGIONAL:
+        for link in soup.select("table[id^=table_v] a[onclick]"):
+            match = re.search(r"team\((\d+)\)", link["onclick"], re.I)
+            if match and match[1] in teams:
+                link.string = teams[match[1]]
+    return soup
+
+
 def _load_main_match_soup(main_match_id: str):
     candidate_hosts = list(dict.fromkeys([
-        "https://live.nowgoal.life",
         BASE_URL_OF.rstrip("/"),
+        "https://live.nowgoal.life",
         "https://www.nowgoal.net",
         "https://nowgoal.net",
         "https://www.nowgoal2.top",
@@ -2559,7 +2577,7 @@ def _load_main_match_soup(main_match_id: str):
         try:
             response = session.get(main_page_url, timeout=(4.0, REQUEST_TIMEOUT_SECONDS), verify=False)
             response.raise_for_status()
-            soup = BeautifulSoup(response.text, "lxml")
+            soup = _history_soup(response.text)
             if soup.find("table", id="table_v1") or soup.find("table", id="table_v2"):
                 return soup
             last_error = ValueError(f"Tablas de historial ausentes en {host}")

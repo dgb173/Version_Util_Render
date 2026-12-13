@@ -31,7 +31,11 @@ LOGGER = logging.getLogger(__name__)
 SPAIN_TZ = ZoneInfo("Europe/Madrid")
 UTC_TZ = dt.timezone.utc
 
-NOWGOAL_BASE_HOSTS = [
+REGIONAL = os.getenv("GITHUB_ACTIONS") == "true"
+if REGIONAL:
+    from .fixture_names import teams, leagues
+
+NOWGOAL_BASE_HOSTS = (["https://www.thscore5.com"] if REGIONAL else []) + [
     "https://www.nowgoal.net",
     "https://nowgoal.net",
     "https://www.nowgoal2.top",
@@ -228,7 +232,7 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
             })
 
             combined = []
-            for ep in endpoints:
+            for ep in (["/gf/data/bf_th_nt.js"] if effective_host == "https://www.thscore5.com" else endpoints):
                 url = f"{effective_host}{ep}"
                 try:
                     resp = session.get(
@@ -334,7 +338,7 @@ def fetch_finished_data_raw() -> Tuple[Optional[str], Dict[str, Dict[str, str]]]
                 "Sec-Fetch-Site": "same-origin",
             }
             combined_texts = []
-            for endpoint in bf_endpoints:
+            for endpoint in (["/gf/data/finish/bf_th.js"] if effective_host == "https://www.thscore5.com" else bf_endpoints):
                 try:
                     bf_resp = session.get(
                         f"{effective_host}{endpoint}",
@@ -425,6 +429,11 @@ def parse_matches_from_bf_content(
 
         home_team = _clean_team_name(row[4] if len(row) > 4 else None, "Local")
         away_team = _clean_team_name(row[5] if len(row) > 5 else None, "Visitante")
+
+        if REGIONAL:
+            home_team = teams.get(str(row[2]), home_team)
+            away_team = teams.get(str(row[3]), away_team)
+            league_name = leagues.get(league_id, league_name)
 
         try:
             status_val = int(row[8]) if len(row) > 8 and row[8] is not None else 0
