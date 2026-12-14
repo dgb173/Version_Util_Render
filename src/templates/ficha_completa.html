@@ -7,6 +7,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/ficha_completa.css') }}?v={{ range(1000, 9999) | random }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/triangulation_analyst.css') }}?v={{ range(1000, 9999) | random }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/ou_context_analyzer.css') }}?v={{ range(1000, 9999) | random }}">
 </head>
 <body class="fc-body">
@@ -14,6 +15,7 @@
     <header class="fc-topbar">
         <div class="fc-topbar-left">
             <span class="fc-brand-pill"><i class="fa-solid fa-microscope me-1"></i>FICHA COMPLETA</span>
+            <span id="fc-blind-badge" class="badge bg-warning text-dark d-none" style="font-size:0.72rem; padding:5px 9px;">🕶️ MODO ENTRENAMIENTO A CIEGAS · RESULTADO OCULTO</span>
             <div class="fc-title-block">
                 <div id="fc-title-teams" class="fc-title-teams">Cargando partido {{ match_id }}...</div>
                 <div id="fc-title-meta" class="fc-title-meta">ID {{ match_id }} · Preparando tablas, rivales y comparador</div>
@@ -23,12 +25,18 @@
             <a id="fc-btn-patron2" href="/explorador?patron_v2=1&source_match_id={{ match_id }}" target="_blank" class="fc-top-btn is-primary" title="Abrir búsqueda Patrón 2.0 para este partido en nueva pestaña">
                 <i class="fa-solid fa-wand-magic-sparkles"></i><span>Patrón 2.0</span>
             </a>
+            <a id="fc-btn-triangulacion" href="/triangulacion/{{ match_id }}?al_dia=1" target="_blank" rel="noopener" class="fc-top-btn is-brain" title="Abrir Doble Trazabilidad Al Día en nueva pestaña">
+                <i class="fa-solid fa-brain"></i><span>Triangulación</span>
+            </a>
             <a id="fc-btn-estudio" href="/estudio/{{ match_id }}" target="_blank" class="fc-top-btn is-ghost" title="Abrir análisis Estudio completo en nueva pestaña">
                 <i class="fa-solid fa-flask"></i><span>Estudio</span>
             </a>
             <button type="button" id="fc-btn-refresh" class="fc-top-btn is-ghost" title="Actualizar contexto previo en vivo desde NowGoal (sin modificar históricos)">
                 <i class="fa-solid fa-rotate"></i><span>Actualizar</span>
             </button>
+            <a href="/simulador" class="fc-top-btn is-ghost" title="Ir al Simulador de Apuestas">
+                <i class="fa-solid fa-ticket"></i><span>Simulador</span>
+            </a>
             <a href="/precacheo" class="fc-top-btn is-ghost" title="Ir a Pre-Cacheo">
                 <i class="fa-regular fa-clock"></i><span>Pre-Cacheo</span>
             </a>
@@ -55,22 +63,18 @@
             </div>
         </section>
 
-        {% if not blind_mode %}
-        <details id="fc-triangulation" class="fc-triangulation">
-            <summary><i class="fa-solid fa-brain" aria-hidden="true"></i> Triangulación</summary>
-            <template id="fc-triangulation-frame">
-                <iframe title="Triangulación del partido" src="{{ url_for('triangulacion_page', match_id=match_id, embed=1, al_dia=0) }}"></iframe>
-            </template>
-            <a href="{{ url_for('triangulacion_page', match_id=match_id, al_dia=0) }}" target="_blank" rel="noopener">Abrir en una pestaña independiente <i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i></a>
-        </details>
-        {% endif %}
-
         <!-- Pestañas principales de estudio -->
         <nav id="fc-tabs-nav" class="fc-tabs-nav" aria-label="Navegación de Ficha Completa">
             <button type="button" class="fc-tab-btn is-active" data-tab="tables">
                 <i class="fa-solid fa-table-columns"></i>
                 <span>Cara a Cara</span>
             </button>
+            {% if not blind_mode %}
+            <button type="button" class="fc-tab-btn fc-tab-btn--triangulation" data-tab="triangulation" title="Ver triangulación completa Al día dentro de esta ficha">
+                <i class="fa-solid fa-brain"></i>
+                <span>Doble Trazabilidad</span>
+            </button>
+            {% endif %}
             <button type="button" class="fc-tab-btn" data-tab="teams">
                 <i class="fa-solid fa-code-compare"></i>
                 <span>Comparar A vs B</span>
@@ -170,6 +174,7 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', filename='js/ah_category_rules_data.js') }}?v={{ range(1000, 9999) | random }}"></script>
     <script src="{{ url_for('static', filename='js/ou_context_analyzer.js') }}?v={{ range(1000, 9999) | random }}"></script>
+    <script src="{{ url_for('static', filename='js/triangulation_analyst.js') }}?v={{ range(1000, 9999) | random }}"></script>
     <script src="{{ url_for('static', filename='js/ficha_completa.js') }}?v={{ range(1000, 9999) | random }}"></script>
 </body>
 </html>

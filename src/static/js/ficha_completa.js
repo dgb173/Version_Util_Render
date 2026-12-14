@@ -1,13 +1,9 @@
 (function () {
     'use strict';
 
-    const triangulationPanel = document.getElementById('fc-triangulation');
-    triangulationPanel?.addEventListener('toggle', () => {
-        const frame = document.getElementById('fc-triangulation-frame');
-        if (triangulationPanel.open && frame) frame.replaceWith(frame.content.cloneNode(true));
-    });
-
     const MATCH_ID = String(window.FICHA_COMPLETA_MATCH_ID || '').trim();
+    const IS_BLIND = (typeof window !== 'undefined')
+        && (new URLSearchParams(window.location.search || '').get('blind') === '1');
 
     const state = {
         data: null,
@@ -36,8 +32,8 @@
         inlineHistory: {
             open: false,
             compareMode: false,
-            A: { teamName: '', oppName: '', venue: 'all', limit: 10, sameLeagueOnly: true, search: '', data: null, loading: false, error: null },
-            B: { teamName: '', oppName: '', venue: 'all', limit: 10, sameLeagueOnly: true, search: '', data: null, loading: false, error: null },
+            A: { teamName: '', oppName: '', matchId: '', teamId: '', venue: 'all', limit: 10, sameLeagueOnly: true, search: '', data: null, loading: false, error: null },
+            B: { teamName: '', oppName: '', matchId: '', teamId: '', venue: 'all', limit: 10, sameLeagueOnly: true, search: '', data: null, loading: false, error: null },
         },
         standings: null,
         standingsView: 'total',
@@ -588,8 +584,70 @@
         });
     }
 
+    function parseDateComparable(raw) {
+        const txt = String(raw || '').trim();
+        if (!txt || txt === '-' || txt === 'N/A') return null;
+        const mIso = txt.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (mIso) {
+            return `${mIso[1].padStart(4, '0')}-${mIso[2].padStart(2, '0')}-${mIso[3].padStart(2, '0')}`;
+        }
+        const mLat = txt.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+        if (mLat) {
+            return `${mLat[3].padStart(4, '0')}-${mLat[2].padStart(2, '0')}-${mLat[1].padStart(2, '0')}`;
+        }
+        return null;
+    }
+
+    function parseTargetBlindCutoff() {
+        const t = state.data?.target || {};
+        const txt = String(t.date || '').trim();
+        const mIso = txt.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (mIso) {
+            return `${mIso[1].padStart(4, '0')}-${mIso[2].padStart(2, '0')}-${mIso[3].padStart(2, '0')}`;
+        }
+        const mMdy = txt.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+        if (mMdy) {
+            const p1 = Number(mMdy[1]);
+            const p2 = Number(mMdy[2]);
+            const mo = p1 > 12 ? p2 : p1;
+            const dy = p1 > 12 ? p1 : p2;
+            return `${mMdy[3].padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(dy).padStart(2, '0')}`;
+        }
+        return null;
+    }
+
+    function filterBlindHistoryResponse(resp) {
+        if (!resp || typeof resp !== 'object') return resp;
+        if (!(IS_BLIND || state.data?.target?.is_blind)) return resp;
+        const cutoff = parseTargetBlindCutoff();
+        const targetId = String(state.data?.target?.match_id || MATCH_ID || '').replace(/\D/g, '');
+        const keepRow = (r) => {
+            if (!r || typeof r !== 'object') return false;
+            const rMid = String(r.match_id || r.matchIndex || r.id || '').replace(/\D/g, '');
+            if (targetId && rMid && rMid === targetId) return false;
+            if (cutoff) {
+                const rDate = parseDateComparable(r.date || r.match_date || r.date_txt);
+                if (rDate && rDate >= cutoff) return false;
+            }
+            return true;
+        };
+        const out = { ...resp };
+        if (Array.isArray(out.matches)) out.matches = out.matches.filter(keepRow);
+        if (Array.isArray(out.venue_matches)) out.venue_matches = out.venue_matches.filter(keepRow);
+        if (Array.isArray(out.all_matches)) out.all_matches = out.all_matches.filter(keepRow);
+        return out;
+    }
+
     function updateTopbar() {
         const t = state.data?.target || {};
+        const blindActive = IS_BLIND || Boolean(t.is_blind);
+        const blindBadge = $('fc-blind-badge');
+        if (blindBadge) blindBadge.classList.toggle('d-none', !blindActive);
+        if (blindActive) {
+            $('fc-btn-estudio')?.classList.add('d-none');
+            $('fc-btn-refresh')?.classList.add('d-none');
+            $('fc-btn-patron2')?.classList.add('d-none');
+        }
         const titleEl = $('fc-title-teams');
         const metaEl = $('fc-title-meta');
         if (titleEl) {
@@ -607,7 +665,7 @@
                 <span class="fc-meta-sep">·</span>
                 <span class="fc-meta-chip">O/U ${esc(t.ou || '-')}</span>
                 <span class="fc-meta-sep">·</span>
-                <span class="fc-meta-chip">${esc(t.score || '?:?')}</span>
+                <span class="fc-meta-chip">${esc(blindActive ? '?:? (Oculto)' : (t.score || '?:?'))}</span>
                 ${state.data?.hydrated_from_live ? '<span class="fc-meta-sep">·</span><span class="fc-meta-chip is-live">En vivo ✓</span>' : ''}
             `;
         }
@@ -883,7 +941,9 @@
                 <button type="button" class="fc-pc0-team-link ${isHome ? 'is-home' : 'is-away'}"
                     data-fc-open-inline-history="${esc(teamName)}"
                     data-opp="${esc(oppName)}"
+                    data-team-id="${esc((isHome ? state.data?.target?.home_id : state.data?.target?.away_id) || '')}"
                     data-default-venue="all"
+                    data-opp-venue="all"
                     title="Ver historial reciente de ${esc(teamName)}">
                     ${esc(teamName)}
                 </button>
@@ -1317,6 +1377,7 @@
         const roleCls = useAll ? 'is-all' : (sideRole === 'home' ? 'is-home' : 'is-away');
         const vsLabel = sideRole === 'home' ? 'vs Vis' : 'vs Loc';
         const defaultVenue = useAll ? 'all' : (sideRole === 'home' ? 'home' : 'away');
+        const oppDefaultVenue = defaultVenue === 'home' ? 'away' : (defaultVenue === 'away' ? 'home' : 'all');
         const preferredSlot = sideRole === 'home' ? 'A' : 'B';
 
         const rowsHtml = rows.length ? rows.map((r) => {
@@ -1369,12 +1430,13 @@
                 <td class="ctx-rival" title="${esc(r.rival)}">
                     <div class="fc-pc-rival-cell">
                         <div class="fc-pc-rival-top">
-                            <button type="button" class="fc-pc-rival-name" data-fc-open-inline-history="${esc(r.rival)}" data-opp="${esc(oppTeam)}" data-role="${sideRole}" data-default-venue="all" title="Analizar historial completo de ${esc(r.rival)} debajo">${esc(r.rival)}</button>
+                            <button type="button" class="fc-pc-rival-name" data-fc-open-inline-history="${esc(r.rival)}" data-opp="${esc(oppTeam)}" data-mid="${esc(r.match_id || '')}" data-team-id="${esc(r.rival_id || (r.is_home ? r.away_id : r.home_id) || '')}" data-role="${sideRole}" data-default-venue="all" data-opp-venue="all" title="Analizar historial completo de ${esc(r.rival)} debajo">${esc(r.rival)}</button>
                             ${renderPosBadge(r.rival, { teamId: r.rival_id, sameLeague: rowMatchesTargetLeague(r, state.data?.target?.league_id) })}
                             ${commonMark}
                         </div>
                         <div class="fc-pc-rival-actions">
                             <button type="button" class="fc-pc-vs-btn" data-fc-vs-opp="1" data-role="${sideRole}" data-rival="${esc(r.rival)}" title="Comparar '${esc(r.rival)}' vs ${esc(oppTeam)} en la tabla de abajo"><i class="fa-solid fa-code-compare me-1"></i>${vsLabel}</button>
+                            ${r.match_id ? `<button type="button" class="fc-pc-vs-btn" data-fc-use-anchor="${sideRole}" data-mid="${esc(r.match_id)}" title="Fijar como Rival Ancla en Doble Trazabilidad">⚓ Ancla</button>` : ''}
                             <button type="button" class="fc-pc-mini-stats-btn" data-fc-row-action="stats" ${attrs} title="Ver Ataques Peligrosos y estadísticas debajo"><i class="fa-solid fa-chart-simple"></i></button>
                             <button type="button" class="fc-pc-both-btn" data-fc-row-action="both" ${attrs} title="Desplegar Stats + Col3 + Mov. de este partido"><i class="fa-solid fa-bolt"></i></button>
                         </div>
@@ -1406,7 +1468,7 @@
         return `<div class="fc-pc-team" data-side="${sideRole}">
             <div class="fc-pc-team-head">
                 <div class="fc-pc-team-title-wrap">
-                    <button type="button" class="fc-pc-team-name" data-fc-open-inline-history="${esc(teamName)}" data-opp="${esc(oppTeam)}" data-role="${sideRole}" data-default-venue="${defaultVenue}" title="Ver historial completo de ${esc(teamName)} debajo">${esc(teamName)}</button>
+                    <button type="button" class="fc-pc-team-name" data-fc-open-inline-history="${esc(teamName)}" data-opp="${esc(oppTeam)}" data-team-id="${esc((sideRole === 'home' ? state.data?.target?.home_id : state.data?.target?.away_id) || '')}" data-role="${sideRole}" data-default-venue="${defaultVenue}" data-opp-venue="${oppDefaultVenue}" title="Ver historial completo de ${esc(teamName)} debajo">${esc(teamName)}</button>
                     ${renderPosBadge(teamName, { teamId: sideRole === 'home' ? state.data?.target?.home_id : state.data?.target?.away_id, sameLeague: true, showPoints: true })}
                     <button type="button" class="fc-pc-pick-btn" data-fc-quick-pick-team="${esc(teamName)}" data-role="${sideRole}" title="Seleccionar '${esc(teamName)}' en el comparador de abajo"><i class="fa-regular fa-circle-dot me-1"></i>Comparar</button>
                     <span class="fc-pc-role ${roleCls}">${esc(scopeTag)}</span>
@@ -1528,12 +1590,474 @@
         return out;
     }
 
-    function renderInlineHistorySidePanel(sideKey) {
+    function collectInlineHistoryCommonGroups(rowsA, rowsB, nameA, nameB) {
+        const groups = [];
+        (rowsA || []).forEach((m) => {
+            const rival = String(m?.rival || '').trim();
+            if (!rival || sameTeam(rival, nameA) || sameTeam(rival, nameB)) return;
+            let grp = groups.find((g) => sameTeam(g.rival, rival));
+            if (!grp) {
+                grp = { rival, norms: new Set(), matchesA: [], matchesB: [] };
+                groups.push(grp);
+            }
+            const rn = normTeam(rival);
+            if (rn) grp.norms.add(rn);
+            grp.matchesA.push(m);
+        });
+        (rowsB || []).forEach((m) => {
+            const rival = String(m?.rival || '').trim();
+            if (!rival || sameTeam(rival, nameA) || sameTeam(rival, nameB)) return;
+            const grp = groups.find((g) => sameTeam(g.rival, rival));
+            if (!grp) return;
+            const rn = normTeam(rival);
+            if (rn) grp.norms.add(rn);
+            grp.matchesB.push(m);
+        });
+        const sortByDateDesc = (a, b) => {
+            const da = parseDateComparable(a?.date) || '';
+            const db = parseDateComparable(b?.date) || '';
+            return db.localeCompare(da);
+        };
+        return groups
+            .filter((g) => g.matchesA.length > 0 && g.matchesB.length > 0)
+            .map((g) => {
+                g.matchesA.sort(sortByDateDesc);
+                g.matchesB.sort(sortByDateDesc);
+                g.matchesA = g.matchesA.slice(0, 1);
+                g.matchesB = g.matchesB.slice(0, 1);
+                const dA = parseDateComparable(g.matchesA[0]?.date) || '';
+                const dB = parseDateComparable(g.matchesB[0]?.date) || '';
+                g.latestDate = dA >= dB ? dA : dB;
+                return g;
+            })
+            .sort((a, b) => (b.latestDate || '').localeCompare(a.latestDate || ''));
+    }
+
+    function resolveInlineHistorySubjectContext(nameA, nameB) {
+        const t = state.data?.target || {};
+        const isLeftCurrent = Boolean((t.home && sameTeam(nameA, t.home)) || (t.away && sameTeam(nameA, t.away)));
+        const isRightCurrent = Boolean((t.home && sameTeam(nameB, t.home)) || (t.away && sameTeam(nameB, t.away)));
+        let subjectSide = 'right';
+        if (isLeftCurrent && !isRightCurrent) subjectSide = 'left';
+        else if (isRightCurrent && !isLeftCurrent) subjectSide = 'right';
+        else if (isLeftCurrent && isRightCurrent) subjectSide = 'left';
+        return { isLeftCurrent, isRightCurrent, subjectSide };
+    }
+
+    function renderInlineHistoryParallelSummaryHtml(rowsA, rowsB, nameA, nameB, subjectSide = 'right') {
+        const oca = (typeof window !== 'undefined') ? window.OuContextAnalyzer : null;
+        if (!oca || typeof oca.renderParallelOuCompareBarHtml !== 'function') return '';
+        const toOcaRow = (m) => ({
+            score: String(m?.score || '').trim(),
+            ou: (m?.ou && m.ou !== '-' && m.ou !== 'N/A') ? String(m.ou).trim() : '',
+            ah: (m?.ah && m.ah !== '-' && m.ah !== 'N/A') ? String(m.ah).trim() : '',
+            rival: String(m?.rival || '').trim(),
+            teamIsHome: Boolean(m?.is_home),
+            date: String(m?.date || '').trim(),
+            matchId: String(m?.match_id || '').trim(),
+            leagueId: String(m?.league_id || '').trim(),
+        });
+        const t = state.data?.target || {};
+        const targetOu = (t.ou && t.ou !== '-' && t.ou !== 'N/A') ? String(t.ou).trim() : '';
+        const targetAh = (t.ah && t.ah !== '-' && t.ah !== 'N/A') ? String(t.ah).trim() : '';
+        return oca.renderParallelOuCompareBarHtml(
+            (rowsA || []).map(toOcaRow),
+            (rowsB || []).map(toOcaRow),
+            targetOu,
+            {
+                leftName: nameA,
+                rightName: nameB,
+                subjectSide,
+                targetAh,
+            }
+        ) || '';
+    }
+
+    function renderInlineHistoryCommonRivalsHtml(groups, nameA, nameB, opts = {}) {
+        if (!groups || !groups.length) {
+            let hint = '';
+            if (Array.isArray(opts.allRowsA) && Array.isArray(opts.allRowsB)) {
+                const fullGroups = collectInlineHistoryCommonGroups(opts.allRowsA, opts.allRowsB, nameA, nameB);
+                if (fullGroups.length > 0) {
+                    hint = ` (hay ${fullGroups.length} si amplías ambos a "Todos")`;
+                }
+            }
+            return `<div class="fc-cr-empty-box">
+                <span><i class="fa-solid fa-people-arrows me-1 text-primary"></i><strong>Rivales Comunes:</strong> No hay rivales comunes entre ${esc(nameA)} y ${esc(nameB)} con los filtros visibles${esc(hint)}.</span>
+            </div>`;
+        }
+
+        const t = state.data?.target || {};
+        const oca = (typeof window !== 'undefined') ? window.OuContextAnalyzer : null;
+        const targetOu = (t.ou && t.ou !== '-' && t.ou !== 'N/A') ? String(t.ou).trim() : '';
+        const targetAhRaw = (t.ah && t.ah !== '-' && t.ah !== 'N/A') ? String(t.ah).trim() : '';
+        const subjCtx = opts.subjectSide
+            ? {
+                subjectSide: opts.subjectSide,
+                isLeftCurrent: Boolean(opts.isLeftCurrent),
+                isRightCurrent: Boolean(opts.isRightCurrent),
+            }
+            : resolveInlineHistorySubjectContext(nameA, nameB);
+        const { subjectSide, isLeftCurrent, isRightCurrent } = subjCtx;
+        const subjectName = subjectSide === 'left' ? nameA : nameB;
+        const refName = subjectSide === 'left' ? nameB : nameA;
+        const isBothCurrentTeams = Boolean(isLeftCurrent && isRightCurrent);
+        const subjectIsParentHome = Boolean(t.home && sameTeam(subjectName, t.home));
+
+        let leftCover = 0, leftTotal = 0, rightCover = 0, rightTotal = 0;
+        groups.forEach((g) => {
+            g.matchesA.forEach((m) => {
+                leftTotal += 1;
+                const c = resolveRowCovCode(m);
+                if (c === 'COVER' || c === 'HALF_WIN') leftCover += 1;
+            });
+            g.matchesB.forEach((m) => {
+                rightTotal += 1;
+                const c = resolveRowCovCode(m);
+                if (c === 'COVER' || c === 'HALF_WIN') rightCover += 1;
+            });
+        });
+
+        const fmtShortDate = (dateStr) => {
+            const s = String(dateStr || '').trim();
+            const mIso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+            if (mIso) return `${mIso[3].padStart(2, '0')}/${mIso[2].padStart(2, '0')}`;
+            const mLat = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+            if (mLat) return `${mLat[1].padStart(2, '0')}/${mLat[2].padStart(2, '0')}`;
+            return s || '-';
+        };
+
+        const fmtCrAhDelta = (val) => {
+            const rounded = Math.round(val * 100) / 100;
+            return rounded > 0 ? `+${rounded}` : String(rounded);
+        };
+
+        const getTeamExigencia = (m) => {
+            const line = parseAhNum(m?.ah);
+            if (line === null) return null;
+            return m?.is_home ? line : -line;
+        };
+
+        const getAhOutcomeRank = (m) => {
+            const code = String(resolveRowCovCode(m) || '').trim().toUpperCase();
+            if (code === 'COVER') return 4;
+            if (code === 'HALF_WIN') return 3;
+            if (code === 'PUSH') return 2;
+            if (code === 'HALF_LOSS') return 1;
+            if (code === 'NO_COVER') return 0;
+            return null;
+        };
+
+        const getWdlRank = (m) => {
+            if (!m) return null;
+            if (m.wdl === 'W') return 2;
+            if (m.wdl === 'D') return 1;
+            if (m.wdl === 'L') return 0;
+            return null;
+        };
+
+        let mejoraCount = 0, igualaCount = 0, empeoraCount = 0;
+        let hasCurrentAhMode = false;
+
+        const evaluateCommonRivalCol3 = (mSubj, mRef) => {
+            const calRes = (oca && typeof oca.evaluateCommonRivalCol3Ah === 'function')
+                ? oca.evaluateCommonRivalCol3Ah(mSubj, mRef, {
+                    subjectName,
+                    refName,
+                    isBothCurrentTeams,
+                    subjectIsParentHome,
+                    targetAhRaw,
+                })
+                : null;
+
+            let perf = 'IGUALA';
+            let verdictClass = 'is-eq';
+            let verdictLabel = '● Iguala';
+            let basisLabel = 'Mismo resultado';
+            let metricHtml = '';
+
+            if (calRes) {
+                perf = calRes.perf;
+                verdictClass = calRes.verdictClass;
+                verdictLabel = calRes.verdictLabel;
+                basisLabel = calRes.basisLabel;
+                metricHtml = calRes.metricHtml || '';
+                if (calRes.mode === 'AH_HOY') hasCurrentAhMode = true;
+            } else {
+                const subjWdl = getWdlRank(mSubj);
+                const refWdl = getWdlRank(mRef);
+                const subjAhRank = getAhOutcomeRank(mSubj);
+                const refAhRank = getAhOutcomeRank(mRef);
+                const hasWdlPair = subjWdl !== null && refWdl !== null;
+                const hasAhPair = subjAhRank !== null && refAhRank !== null;
+
+                if (!hasWdlPair && !hasAhPair) {
+                    return '<span class="text-muted" style="font-size:.70rem;">Sin datos</span>';
+                }
+
+                if (hasWdlPair && subjWdl !== refWdl) {
+                    if (subjWdl > refWdl) {
+                        perf = 'MEJORA';
+                        verdictClass = 'is-up';
+                    } else {
+                        perf = 'EMPEORA';
+                        verdictClass = 'is-down';
+                    }
+                    basisLabel = 'Resultado real (W/D/L)';
+                } else if (hasAhPair) {
+                    if (subjAhRank > refAhRank) {
+                        perf = 'MEJORA';
+                        verdictClass = 'is-up';
+                        basisLabel = hasWdlPair ? 'Mismo W/D/L · mejora lectura de hándicap' : 'Lectura de hándicap';
+                    } else if (subjAhRank < refAhRank) {
+                        perf = 'EMPEORA';
+                        verdictClass = 'is-down';
+                        basisLabel = hasWdlPair ? 'Mismo W/D/L · empeora lectura de hándicap' : 'Lectura de hándicap';
+                    } else {
+                        perf = 'IGUALA';
+                        verdictClass = 'is-eq';
+                        basisLabel = hasWdlPair ? 'Mismo W/D/L y misma lectura de hándicap' : 'Misma lectura de hándicap';
+                    }
+                }
+                verdictLabel = perf === 'MEJORA' ? '▲ Mejora' : (perf === 'EMPEORA' ? '▼ Empeora' : '● Iguala');
+            }
+
+            if (perf === 'MEJORA') mejoraCount += 1;
+            else if (perf === 'EMPEORA') empeoraCount += 1;
+            else igualaCount += 1;
+
+            const exigSubj = getTeamExigencia(mSubj);
+            const exigRef = getTeamExigencia(mRef);
+            const ahDiff = (exigSubj !== null && exigRef !== null)
+                ? Math.round((exigSubj - exigRef) * 100) / 100
+                : null;
+
+            let ahBadgeText = 'AH s/d';
+            let ahDeltaClass = 'is-none';
+            let ahExplain = 'Sin línea de hándicap comparable';
+            if (ahDiff !== null) {
+                if (Math.abs(ahDiff) < 0.01) {
+                    ahBadgeText = '= Mismo AH';
+                    ahDeltaClass = 'is-same';
+                    ahExplain = 'Misma exigencia de hándicap';
+                } else if (ahDiff > 0.01) {
+                    const dTxt = fmtCrAhDelta(ahDiff);
+                    ahBadgeText = `↑ AH ${dTxt}`;
+                    ahDeltaClass = 'is-higher';
+                    ahExplain = `${subjectName} tuvo un AH más exigente (${dTxt})`;
+                } else {
+                    const dTxt = fmtCrAhDelta(ahDiff);
+                    ahBadgeText = `↓ AH ${dTxt}`;
+                    ahDeltaClass = 'is-lower';
+                    ahExplain = `${subjectName} tuvo un AH menos exigente (${dTxt})`;
+                }
+            }
+
+            const subjV = mSubj.is_home ? 'H' : 'V';
+            const refV = mRef.is_home ? 'H' : 'V';
+            const sameVenue = Boolean(mSubj && mRef && Boolean(mSubj.is_home) === Boolean(mRef.is_home));
+            const venueDiffTag = !sameVenue
+                ? `<span class="cr-mini-flag" title="Localía distinta: ${esc(subjectName)} (${subjV}) vs ${esc(refName)} (${refV})">H≠V</span>`
+                : '';
+
+            const col3OuHtml = (oca && typeof oca.renderCommonRivalCol3OuHtml === 'function')
+                ? oca.renderCommonRivalCol3OuHtml(mSubj, mRef, subjectName, refName)
+                : '';
+
+            const fullTitle = `${subjectName} (${subjV} ${mSubj.score || '-'}, AH ${mSubj.ah || '-'}) ${perf} frente a ${refName} (${refV} ${mRef.score || '-'}, AH ${mRef.ah || '-'}) · ${basisLabel} · ${ahExplain}`;
+
+            return `<div class="cr-col3-box" title="${esc(fullTitle)}">
+                <div class="cr-col3-top">
+                    <span class="cr-verdict ${verdictClass}">${esc(verdictLabel)}</span>
+                    ${venueDiffTag}
+                </div>
+                ${metricHtml}
+                <div class="cr-ah-delta ${ahDeltaClass}">${esc(ahBadgeText)}</div>
+                ${col3OuHtml}
+            </div>`;
+        };
+
+        const renderCompactCrCell = (m, teamLabel) => {
+            if (!m) {
+                return '<td class="cr-td-team text-center text-muted" style="font-size:.74rem;">—</td>';
+            }
+            const isHome = Boolean(m.is_home);
+            const venueClass = isHome ? 'is-home' : 'is-away';
+            const venueChar = isHome ? 'H' : 'V';
+            const venueTitle = isHome ? 'Jugó en Casa (Local)' : 'Jugó Fuera (Visitante)';
+            const wdlClass = m.wdl === 'W' ? 'is-W' : (m.wdl === 'D' ? 'is-D' : (m.wdl === 'L' ? 'is-L' : 'is-N'));
+
+            const covCode = resolveRowCovCode(m);
+            let chipClass = 'is-push';
+            let icon = '';
+            if (covCode === 'COVER') { chipClass = 'is-cover'; icon = '✓'; }
+            else if (covCode === 'HALF_WIN') { chipClass = 'is-cover'; icon = '½✓'; }
+            else if (covCode === 'NO_COVER') { chipClass = 'is-nocover'; icon = '✕'; }
+            else if (covCode === 'HALF_LOSS') { chipClass = 'is-nocover'; icon = '½✕'; }
+            else if (covCode === 'PUSH') { chipClass = 'is-push'; icon = '='; }
+
+            const rawAh = m.ah !== undefined && m.ah !== null ? String(m.ah).trim() : '';
+            const hasAh = Boolean(rawAh && rawAh !== '-' && rawAh !== 'N/A');
+            const ahChipHtml = hasAh
+                ? `<span class="cr-ah-chip ${chipClass}" title="${esc(coverLabel(covCode))} · AH ${esc(rawAh)}"><span class="cr-ah-prefix">AH</span>${esc(rawAh)}${icon ? ` <span>${icon}</span>` : ''}</span>`
+                : '<span class="text-muted" style="font-size:.72rem;">—</span>';
+
+            const cleanMid = String(m.match_id || '').replace(/\D/g, '');
+            const rawOu = (m.ou && m.ou !== '-' && m.ou !== 'N/A') ? String(m.ou).trim() : '';
+            const ouCellHtml = (oca && typeof oca.renderCommonRivalOuChipHtml === 'function')
+                ? oca.renderCommonRivalOuChipHtml(rawOu, m.score || '', cleanMid, false, true)
+                : '';
+
+            const homeTeamDisp = String(m.home_team || (isHome ? teamLabel : (m.rival || '')) || '-').trim();
+            const awayTeamDisp = String(m.away_team || (!isHome ? teamLabel : (m.rival || '')) || '-').trim();
+            const fullTitle = `${m.date || '-'} · ${homeTeamDisp} ${m.score || '-'} ${awayTeamDisp} · AH ${m.ah || '-'}${rawOu ? ` · O/U ${rawOu}` : ''}`;
+
+            return `<td class="cr-td-team" title="${esc(fullTitle)}">
+                <div class="cr-match-cell">
+                    <div class="cr-match-scoreboard">
+                        <span class="cr-match-team is-home-side ${isHome ? 'is-focus' : ''}" title="${esc(homeTeamDisp)}">${esc(homeTeamDisp)}</span>
+                        <span class="cr-score-pill ${wdlClass}">${esc(m.score || '-')}</span>
+                        <span class="cr-match-team is-away-side ${!isHome ? 'is-focus' : ''}" title="${esc(awayTeamDisp)}">${esc(awayTeamDisp)}</span>
+                    </div>
+                    <div class="cr-match-sub">
+                        <div class="cr-meta">
+                            <span class="cr-venue ${venueClass}" title="${venueTitle}">${venueChar}</span>
+                            <span class="cr-date">${esc(fmtShortDate(m.date))}</span>
+                        </div>
+                        <div class="cr-ah-wrap">
+                            ${ouCellHtml}
+                            ${ahChipHtml}
+                        </div>
+                    </div>
+                </div>
+            </td>`;
+        };
+
+        const buildCrSlotEl = (m, teamLabel, sideKey) => {
+            const slotAttrs = [
+                `data-mid="${esc(m?.match_id || '')}"`,
+                `data-home="${esc(m?.home_team || (m?.is_home ? teamLabel : (m?.rival || '')) || '')}"`,
+                `data-away="${esc(m?.away_team || (m && !m.is_home ? teamLabel : (m?.rival || '')) || '')}"`,
+                `data-date="${esc(m?.date || '')}"`,
+                `data-score="${esc(m?.score || '')}"`,
+                `data-ah="${esc(m?.ah || '')}"`,
+                `data-ou="${esc(m?.ou || '')}"`,
+                `data-league="${esc(m?.league_id || '')}"`,
+                `data-home-red="${esc(m?.home_red ?? '')}"`,
+                `data-away-red="${esc(m?.away_red ?? '')}"`,
+                `data-team-label="${esc(teamLabel)}"`,
+                `data-cr-side="${sideKey}"`,
+            ].join(' ');
+            return `<div class="fc-cr-stats-slot" ${slotAttrs}></div>`;
+        };
+
+        const ouPairs = [];
+        const rowsHtml = groups.map((g, gIdx) => {
+            const mLeft = g.matchesA[0] || null;
+            const mRight = g.matchesB[0] || null;
+            const mSubj = subjectSide === 'left' ? mLeft : mRight;
+            const mRef = subjectSide === 'left' ? mRight : mLeft;
+            if (mSubj && mRef) {
+                ouPairs.push({
+                    subj: { ou: (mSubj.ou && mSubj.ou !== '-' && mSubj.ou !== 'N/A') ? String(mSubj.ou) : '', score: mSubj.score || '' },
+                    ref: { ou: (mRef.ou && mRef.ou !== '-' && mRef.ou !== 'N/A') ? String(mRef.ou) : '', score: mRef.score || '' },
+                });
+            }
+            const col3Html = (mSubj && mRef) ? evaluateCommonRivalCol3(mSubj, mRef) : '<span class="text-muted small">-</span>';
+            const hasStats = Boolean((mLeft && mLeft.match_id) || (mRight && mRight.match_id));
+            const statsBtnHtml = hasStats
+                ? '<button type="button" class="cr-stats-btn btn-outline-success" data-fc-cr-both-stats="1" title="Ver estadísticas de ambos equipos en paralelo"><i class="fa-solid fa-chart-simple"></i></button>'
+                : '<span class="text-muted small">-</span>';
+
+            return `<tr class="cr-row">
+                <td title="${esc(g.rival)}">
+                    <div class="cr-rival-name">
+                        <span class="cr-rival-idx">${gIdx + 1}.</span>
+                        <span class="text-truncate">${esc(g.rival)}</span>
+                    </div>
+                </td>
+                ${renderCompactCrCell(mLeft, nameA)}
+                ${renderCompactCrCell(mRight, nameB)}
+                <td class="cr-td-col3">${col3Html}</td>
+                <td class="cr-td-stats">${statsBtnHtml}</td>
+            </tr>
+            <tr class="fc-cr-both-stats-row" style="display:none; background:#f8fafc;">
+                <td colspan="5" class="p-2 border-bottom" style="background:#f8fafc;">
+                    <div class="fc-cr-both-stats-grid">
+                        ${buildCrSlotEl(mLeft, nameA, 'left')}
+                        ${buildCrSlotEl(mRight, nameB, 'right')}
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+
+        const leftRolePill = (subjectSide === 'left' && isLeftCurrent && !isRightCurrent)
+            ? '<span class="cr-actual-tag">ACTUAL</span>'
+            : '';
+        const rightRolePill = (subjectSide === 'right' && isRightCurrent && !isLeftCurrent)
+            ? '<span class="cr-actual-tag">ACTUAL</span>'
+            : '';
+        const ouHeaderPillHtml = (oca && typeof oca.renderCommonRivalsOuHeaderSummaryHtml === 'function' && ouPairs.length)
+            ? oca.renderCommonRivalsOuHeaderSummaryHtml(ouPairs, targetOu, subjectName, refName)
+            : '';
+
+        const upPillText = hasCurrentAhMode ? 'Cubre AH' : 'Mejora';
+        const eqPillText = hasCurrentAhMode ? 'Push' : 'Iguala';
+        const downPillText = hasCurrentAhMode ? 'Falla' : 'Empeora';
+        const col3HeadLabel = hasCurrentAhMode ? `Col3 vs AH · ${esc(subjectName)}` : `Col3 · ${esc(subjectName)}`;
+
+        return `<div class="cr-panel">
+            <div class="cr-head">
+                <div class="cr-head-title">
+                    <i class="fa-solid fa-people-arrows text-primary"></i>
+                    <span>Rivales comunes</span>
+                    <span class="cr-count-pill">${groups.length}</span>
+                    <span class="cr-head-sub">· Evaluando a <strong>${esc(subjectName)}</strong></span>
+                </div>
+                <div class="cr-summary-pills">
+                    ${mejoraCount ? `<span class="cr-sum-pill is-up">▲ ${mejoraCount} ${upPillText}</span>` : ''}
+                    ${igualaCount ? `<span class="cr-sum-pill is-eq">● ${igualaCount} ${eqPillText}</span>` : ''}
+                    ${empeoraCount ? `<span class="cr-sum-pill is-down">▼ ${empeoraCount} ${downPillText}</span>` : ''}
+                    ${ouHeaderPillHtml}
+                </div>
+            </div>
+            <div class="cr-table-wrap">
+                <table class="cr-table">
+                    <thead>
+                        <tr>
+                            <th style="width:16%;">Rival común</th>
+                            <th class="cr-th-left" style="width:31%;">
+                                <div class="cr-th-team-inner">
+                                    <span class="cr-th-team-name" title="${esc(nameA)}">${esc(nameA)}${leftRolePill}</span>
+                                    <span class="cr-cover-chip" title="Partidos en los que cubre hándicap">Cubre ${leftCover}/${leftTotal}</span>
+                                </div>
+                            </th>
+                            <th class="cr-th-right" style="width:31%;">
+                                <div class="cr-th-team-inner">
+                                    <span class="cr-th-team-name" title="${esc(nameB)}">${esc(nameB)}${rightRolePill}</span>
+                                    <span class="cr-cover-chip" title="Partidos en los que cubre hándicap">Cubre ${rightCover}/${rightTotal}</span>
+                                </div>
+                            </th>
+                            <th class="cr-th-col3" style="width:16%;">${col3HeadLabel}</th>
+                            <th class="cr-th-stats" style="width:6%;">Stats</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+        </div>`;
+    }
+
+    function renderInlineHistorySidePanel(sideKey, sharedRivalNorms = null) {
         const slot = state.inlineHistory[sideKey];
         if (!slot) return '';
         const t = state.data?.target || {};
         const selectable = state.data?.selectable_teams || [];
-        const optionsHtml = selectable.map((it) => `<option value="${esc(it.name)}" ${sameTeam(it.name, slot.teamName) ? 'selected' : ''}>${esc(it.name)} (${it.count})</option>`).join('');
+        const hasInSelectable = slot.teamName && selectable.some((it) => sameTeam(it.name, slot.teamName));
+        const extraSelOpt = (!hasInSelectable && slot.teamName)
+            ? `<option value="${esc(slot.teamName)}" selected>${esc(slot.teamName)}</option>`
+            : '';
+        const optionsHtml = extraSelOpt + selectable.map((it) => `<option value="${esc(it.name)}" ${sameTeam(it.name, slot.teamName) ? 'selected' : ''}>${esc(it.name)} (${it.count})</option>`).join('');
         const targetLidTag = t.league_id ? `L.${t.league_id}` : '';
         const borderCls = sideKey === 'A' ? 'is-home' : 'is-away';
 
@@ -1550,6 +2074,9 @@
                 const covCode = resolveRowCovCode(m);
                 const ahP = formatAhPerspective(m.ah, m.is_home, state.ahViewMode, { teamAh: m.team_ah });
                 const vBadge = `<span class="fc-pc-venue-badge ${m.is_home ? 'is-h' : 'is-v'}">${m.is_home ? 'H' : 'V'}</span>`;
+                const rNorm = normTeam(m.rival || '');
+                const isShared = Boolean(sharedRivalNorms && rNorm && sharedRivalNorms.has(rNorm));
+                const commonMark = isShared ? '<span class="fc-common-mark" title="Rival común entre ambos equipos">★</span>' : '';
                 const attrs = [
                     `data-mid="${esc(m.match_id || '')}"`,
                     `data-home="${esc(m.home_team || '')}"`,
@@ -1564,10 +2091,10 @@
                     `data-role="${sideKey === 'A' ? 'home' : 'away'}"`,
                     `data-slot="${sideKey}"`,
                 ].join(' ');
-                return `<tr class="fc-pc-row fc-pc-result-${wdl}">
+                return `<tr class="fc-pc-row fc-pc-result-${wdl} ${isShared ? 'fc-row-common' : ''}" data-rival-norm="${esc(rNorm)}">
                     <td class="ctx-date"><span class="fc-pc-date-content">${vBadge}<span>${esc(m.date || '-')}</span></span></td>
                     <td class="ctx-league">${esc(m.league_id || '-')}</td>
-                    <td class="ctx-rival"><div class="d-inline-flex align-items-center gap-1 flex-nowrap"><span class="fw-bold text-dark">${esc(m.rival || '-')}</span>${renderPosBadge(m.rival, { teamId: m.rival_id || (m.is_home ? m.away_id : m.home_id), sameLeague: rowMatchesTargetLeague(m, t.league_id) })}</div></td>
+                    <td class="ctx-rival"><div class="d-inline-flex align-items-center gap-1 flex-nowrap"><span class="fw-bold text-dark">${esc(m.rival || '-')}</span>${renderPosBadge(m.rival, { teamId: m.rival_id || (m.is_home ? m.away_id : m.home_id), sameLeague: rowMatchesTargetLeague(m, t.league_id) })}${commonMark}</div></td>
                     <td class="ctx-score">${esc(m.score || '-')}</td>
                     <td class="ctx-ah ${covCellClass(covCode)}">${esc(ahP.label)}</td>
                     <td class="ctx-ou ${ouCellClass(m.ou_res)}">${ouArrowHtml(m.ou, m.ou_res)}</td>
@@ -1645,6 +2172,34 @@
         if (!ih.open) return '';
         const titleA = ih.A.teamName || 'Equipo';
         const titleB = ih.compareMode ? (ih.B.teamName || ih.A.oppName || 'Rival') : '';
+
+        let commonGroups = [];
+        let sharedRivalNorms = null;
+        let parallelSummaryHtml = '';
+        let commonStripHtml = '';
+        if (ih.compareMode && ih.A.data && ih.B.data) {
+            const rowsA = filterInlineHistoryMatches(ih.A);
+            const rowsB = filterInlineHistoryMatches(ih.B);
+            commonGroups = collectInlineHistoryCommonGroups(rowsA, rowsB, titleA, titleB);
+            if (commonGroups.length) {
+                sharedRivalNorms = new Set();
+                commonGroups.forEach((g) => g.norms.forEach((n) => sharedRivalNorms.add(n)));
+            }
+            const subjCtx = resolveInlineHistorySubjectContext(titleA, titleB);
+            parallelSummaryHtml = renderInlineHistoryParallelSummaryHtml(rowsA, rowsB, titleA, titleB, subjCtx.subjectSide);
+            commonStripHtml = renderInlineHistoryCommonRivalsHtml(commonGroups, titleA, titleB, {
+                allRowsA: ih.A.data.matches || [],
+                allRowsB: ih.B.data.matches || [],
+                subjectSide: subjCtx.subjectSide,
+                isLeftCurrent: subjCtx.isLeftCurrent,
+                isRightCurrent: subjCtx.isRightCurrent,
+            });
+        }
+
+        const liveBtnHtml = IS_BLIND
+            ? ''
+            : '<button type="button" class="fc-pc-mini-btn" id="fc-th-refresh-live" style="border-color:#16a34a; color:#15803d; background:#f0fdf4;"><i class="fa-solid fa-arrows-rotate me-1"></i>Al día</button>';
+
         return `<section class="fc-pc-team-history-inline" id="fc-pc-team-history-inline">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-1 border-bottom">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -1652,15 +2207,17 @@
                     <strong class="text-dark">${esc(titleA)}${titleB ? ` <span class="text-muted fw-normal">vs</span> ${esc(titleB)}` : ''}</strong>
                 </div>
                 <div class="d-flex align-items-center gap-1 flex-wrap">
-                    <button type="button" class="fc-pc-mini-btn" id="fc-th-refresh-live" style="border-color:#16a34a; color:#15803d; background:#f0fdf4;"><i class="fa-solid fa-arrows-rotate me-1"></i>Al día</button>
+                    ${liveBtnHtml}
                     <button type="button" class="fc-pc-mini-btn" id="fc-th-toggle-compare" style="border-color:#2563eb; color:${ih.compareMode ? '#ffffff' : '#1d4ed8'}; background:${ih.compareMode ? '#2563eb' : '#eff6ff'};"><i class="fa-solid fa-code-compare me-1"></i>${ih.compareMode ? 'Vista Simple' : 'Comparar con Rival'}</button>
                     <button type="button" class="fc-pc-hide-pill" id="fc-th-close" title="Cerrar historial">✕ Cerrar</button>
                 </div>
             </div>
             <div class="fc-th-grid ${ih.compareMode ? 'is-dual' : ''}">
-                ${renderInlineHistorySidePanel('A')}
-                ${ih.compareMode ? renderInlineHistorySidePanel('B') : ''}
+                ${renderInlineHistorySidePanel('A', sharedRivalNorms)}
+                ${ih.compareMode ? renderInlineHistorySidePanel('B', sharedRivalNorms) : ''}
             </div>
+            ${parallelSummaryHtml}
+            ${commonStripHtml}
         </section>`;
     }
 
@@ -1718,18 +2275,8 @@
         const leftList = (homeRows || []).map(r => mapRow(r, true, 'home'));
         const rightList = (awayRows || []).map(r => mapRow(r, false, 'away'));
 
-        const tablesData = state.data?.tables || {};
-        const sameLeagueOnly = Boolean(state.filters && state.filters.sameLeagueOnly);
-        const rawHomeAll = Array.isArray(tablesData.home_all) ? tablesData.home_all : (homeRows || []);
-        const rawAwayAll = Array.isArray(tablesData.away_all) ? tablesData.away_all : (awayRows || []);
-        let commonLeftRows = (sameLeagueOnly ? rawHomeAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawHomeAll)
-            .map(r => mapRow(r, true, 'home'));
-        let commonRightRows = (sameLeagueOnly ? rawAwayAll.filter(r => rowMatchesTargetLeague(r, t.league_id)) : rawAwayAll)
-            .map(r => mapRow(r, false, 'away'));
-        if (typeof window.OuContextAnalyzer.applyDateGapCut === 'function') {
-            commonLeftRows = window.OuContextAnalyzer.applyDateGapCut(commonLeftRows);
-            commonRightRows = window.OuContextAnalyzer.applyDateGapCut(commonRightRows);
-        }
+        const commonLeftRows = leftList;
+        const commonRightRows = rightList;
 
         const h2h0 = Array.isArray(state.data?.h2h_history) && state.data.h2h_history.length ? state.data.h2h_history[0] : null;
         let h2hInfo = null;
@@ -2761,17 +3308,25 @@
         </div>`;
     }
 
+    function renderTriangulationTab() {
+        return '<div id="fc-analyst-root" class="fc-analyst-root" aria-live="polite"></div>';
+    }
+
     function renderActiveTab() {
         const container = $('fc-tab-content');
         if (!container || !state.data) return;
         let html = '';
         if (state.activeTab === 'tables') html = renderTabTables();
+        else if (state.activeTab === 'triangulation') html = renderTriangulationTab();
         else if (state.activeTab === 'teams') html = renderTabTeams();
         else if (state.activeTab === 'common') html = renderTabCommon();
         else if (state.activeTab === 'h2h') html = renderTabH2hHistory();
         else if (state.activeTab === 'lines') html = renderTabLines();
         else if (state.activeTab === 'standings') html = renderTabStandings();
         container.innerHTML = html;
+        if (state.activeTab === 'triangulation' && window.FichaTriangulation) {
+            window.FichaTriangulation.mount($('fc-analyst-root'), { matchId: MATCH_ID, fetchStats: fetchMatchStatsCached });
+        }
 
         if (typeof document !== 'undefined') {
             document.querySelectorAll('#fc-tabs-nav .fc-tab-btn').forEach((btn) => {
@@ -2885,18 +3440,78 @@
         refreshInlineCompareZoneDom();
     }
 
-    async function loadTeamComparatorSlot(sideKey, teamName, opponentName) {
+    function findTeamLookupMeta(teamName) {
+        const cleanName = String(teamName || '').trim();
+        if (!cleanName) return { matchId: '', teamId: '' };
+        const t = state.data?.target || {};
+        if (sameTeam(cleanName, t.home)) {
+            return { matchId: '', teamId: String(t.home_id || '').trim() };
+        }
+        if (sameTeam(cleanName, t.away)) {
+            return { matchId: '', teamId: String(t.away_id || '').trim() };
+        }
+
+        let bestMatchId = '';
+        let bestTeamId = '';
+        const accept = (mid, tid) => {
+            const cm = String(mid || '').replace(/\D/g, '');
+            const ct = String(tid || '').replace(/\D/g, '');
+            if (!bestMatchId && cm) bestMatchId = cm;
+            if (!bestTeamId && ct) bestTeamId = ct;
+            return Boolean(bestMatchId && bestTeamId);
+        };
+
+        const tables = state.data?.tables || {};
+        for (const listKey of ['home_all', 'away_all', 'home_venue', 'away_venue']) {
+            const rows = tables[listKey];
+            if (!Array.isArray(rows)) continue;
+            for (const r of rows) {
+                if (!r || typeof r !== 'object') continue;
+                if (sameTeam(r.rival, cleanName)) {
+                    const tid = r.rival_id || (r.is_home ? r.away_id : r.home_id);
+                    if (accept(r.match_id, tid)) return { matchId: bestMatchId, teamId: bestTeamId };
+                } else if (sameTeam(r.home_team, cleanName)) {
+                    if (accept(r.match_id, r.home_id)) return { matchId: bestMatchId, teamId: bestTeamId };
+                } else if (sameTeam(r.away_team, cleanName)) {
+                    if (accept(r.match_id, r.away_id)) return { matchId: bestMatchId, teamId: bestTeamId };
+                }
+            }
+        }
+
+        for (const cr of (state.data?.common_rivals || [])) {
+            if (!cr || typeof cr !== 'object' || !sameTeam(cr.rival, cleanName)) continue;
+            const firstRow = cr.home_matches?.[0] || cr.away_matches?.[0] || {};
+            const tid = cr.rival_id || firstRow.rival_id || (firstRow.is_home ? firstRow.away_id : firstRow.home_id);
+            if (accept(firstRow.match_id, tid)) return { matchId: bestMatchId, teamId: bestTeamId };
+        }
+
+        for (const r of (state.data?.h2h_history || [])) {
+            if (!r || typeof r !== 'object') continue;
+            if (sameTeam(r.home_team, cleanName)) {
+                if (accept(r.match_id, r.home_id)) return { matchId: bestMatchId, teamId: bestTeamId };
+            } else if (sameTeam(r.away_team, cleanName)) {
+                if (accept(r.match_id, r.away_id)) return { matchId: bestMatchId, teamId: bestTeamId };
+            }
+        }
+
+        return { matchId: bestMatchId, teamId: bestTeamId };
+    }
+
+    async function loadTeamComparatorSlot(sideKey, teamName, opponentName, lookupOpts = {}) {
         const cleanTeam = String(teamName || '').trim();
         if (!cleanTeam) return;
         const slot = state.comparator[sideKey];
         const t = state.data?.target || {};
         const opp = opponentName || state.comparator[sideKey === 'A' ? 'B' : 'A'].teamName || (sideKey === 'A' ? t.away : t.home) || '';
+        const meta = findTeamLookupMeta(cleanTeam);
+        const resolvedMid = String(lookupOpts?.matchId || meta.matchId || '').trim();
+        const resolvedTid = String(lookupOpts?.teamId || meta.teamId || '').trim();
 
         slot.teamName = cleanTeam;
         slot.error = null;
         state.comparator.customCol3 = null;
 
-        const cacheKey = `${normTeam(cleanTeam)}|${normTeam(opp)}`;
+        const cacheKey = `${normTeam(cleanTeam)}|${normTeam(opp)}|${resolvedMid}`;
         if (state.caches.teamHistory.has(cacheKey)) {
             slot.data = state.caches.teamHistory.get(cacheKey);
             slot.loading = false;
@@ -2907,17 +3522,19 @@
         slot.loading = true;
         if (state.activeTab === 'teams') renderActiveTab();
         try {
-            const body = await fetchJson('/api/team_recent_history', {
+            const rawBody = await fetchJson('/api/team_recent_history', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     team_name: cleanTeam,
-                    match_id: '',
+                    match_id: resolvedMid,
+                    team_id: resolvedTid,
                     parent_match_id: t.match_id || MATCH_ID,
                     league_id: t.league_id || '',
                     opponent_name: opp,
                 }),
             });
+            const body = filterBlindHistoryResponse(rawBody);
             slot.data = body;
             state.caches.teamHistory.set(cacheKey, body);
         } catch (err) {
@@ -4001,6 +4618,50 @@
         }
     }
 
+    async function loadInlineCrStatsSlot(slotEl, forceRetry = false) {
+        if (!slotEl) return;
+        const meta = metaFromDataset(slotEl.dataset);
+        const teamLabel = slotEl.dataset.teamLabel || 'Equipo';
+        const sideHeader = `<div class="fc-cr-slot-head"><span>${esc(teamLabel)}</span><span class="text-muted">${esc(meta.date || '')}</span></div>`;
+
+        if (!meta.matchId) {
+            slotEl.dataset.loaded = '1';
+            slotEl.innerHTML = `${sideHeader}<div class="text-center py-2 text-muted bg-white rounded border" style="font-size:.66rem;">Sin partido/stats disponibles</div>`;
+            return;
+        }
+        if (!forceRetry && slotEl.dataset.loaded === '1') return;
+
+        slotEl.innerHTML = `${sideHeader}<div class="text-center py-2 text-muted small bg-white rounded border" style="font-size:.66rem;"><i class="fa-solid fa-spinner fa-spin me-1 text-primary"></i>Cargando estadísticas...</div>`;
+        try {
+            const res = await fetchMatchStatsCached(meta, forceRetry);
+            slotEl.dataset.loaded = '1';
+            slotEl.innerHTML = `${sideHeader}${renderStatsSlotHtml(res, meta, { showHideBtn: false, showDualBtn: false })}`;
+        } catch (err) {
+            slotEl.dataset.loaded = '0';
+            slotEl.innerHTML = `${sideHeader}<div class="alert alert-warning py-1 px-2 m-0 small d-flex justify-content-between align-items-center" style="font-size:.66rem;"><span><i class="fa-solid fa-triangle-exclamation me-1"></i>${esc(err.message || 'Sin stats')}</span><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" data-fc-cr-slot-retry="1">Reintentar</button></div>`;
+        }
+    }
+
+    async function toggleInlineCrBothStats(btn) {
+        if (!btn) return;
+        const row = btn.closest('tr');
+        const subrow = row ? row.nextElementSibling : null;
+        if (!subrow || !subrow.classList.contains('fc-cr-both-stats-row')) return;
+
+        if (subrow.style.display !== 'none') {
+            subrow.style.display = 'none';
+            btn.classList.remove('is-active', 'btn-success', 'text-white');
+            btn.classList.add('btn-outline-success');
+            return;
+        }
+
+        subrow.style.display = 'table-row';
+        btn.classList.remove('btn-outline-success');
+        btn.classList.add('is-active', 'btn-success', 'text-white');
+        const slots = Array.from(subrow.querySelectorAll('.fc-cr-stats-slot'));
+        await Promise.all(slots.map((s) => loadInlineCrStatsSlot(s, false)));
+    }
+
     async function runInlineCustomCompare() {
         const ic = state.inlineCompare;
         const t = state.data?.target || {};
@@ -4047,17 +4708,23 @@
         }
     }
 
-    async function loadInlineHistorySlot(sideKey, teamName, oppName, forceLive = false) {
+    async function loadInlineHistorySlot(sideKey, teamName, oppName, forceLive = false, lookupOpts = {}) {
         const cleanTeam = String(teamName || '').trim();
         const slot = state.inlineHistory[sideKey];
         if (!slot || !cleanTeam) return;
         const t = state.data?.target || {};
         const opp = String(oppName || slot.oppName || '').trim();
+        const meta = findTeamLookupMeta(cleanTeam);
+        const resolvedMid = String(lookupOpts?.matchId || meta.matchId || '').trim();
+        const resolvedTid = String(lookupOpts?.teamId || meta.teamId || '').trim();
+
         slot.teamName = cleanTeam;
         slot.oppName = opp;
+        slot.matchId = resolvedMid;
+        slot.teamId = resolvedTid;
         slot.error = null;
 
-        const cacheKey = `${normTeam(cleanTeam)}|${normTeam(opp)}`;
+        const cacheKey = `${normTeam(cleanTeam)}|${normTeam(opp)}|${resolvedMid}`;
         if (!forceLive && state.caches.teamHistory.has(cacheKey)) {
             slot.data = state.caches.teamHistory.get(cacheKey);
             slot.loading = false;
@@ -4067,19 +4734,21 @@
         slot.loading = true;
         refreshInlineCompareZoneDom();
         try {
-            const body = await fetchJson('/api/team_recent_history', {
+            const rawBody = await fetchJson('/api/team_recent_history', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     team_name: cleanTeam,
-                    match_id: '',
+                    match_id: resolvedMid,
+                    team_id: resolvedTid,
                     parent_match_id: t.match_id || MATCH_ID,
                     league_id: t.league_id || '',
                     opponent_name: opp,
-                    force_live: !!forceLive,
-                    force_refresh: !!forceLive,
+                    force_live: IS_BLIND ? false : !!forceLive,
+                    force_refresh: IS_BLIND ? false : !!forceLive,
                 }),
             });
+            const body = filterBlindHistoryResponse(rawBody);
             state.caches.teamHistory.set(cacheKey, body);
             slot.data = body;
         } catch (err) {
@@ -4090,13 +4759,48 @@
         }
     }
 
-    function openInlineTeamHistory(teamName, oppName, defaultVenue = 'all') {
+    function openInlineTeamHistory(teamName, oppName, defaultVenue = 'all', oppDefaultVenue = 'all', lookupOpts = {}) {
         const ih = state.inlineHistory;
+        const t = state.data?.target || {};
+        const cleanMain = String(teamName || '').trim();
+        if (!cleanMain) return;
+
+        let resolvedOpp = String(oppName || '').trim();
+        if (!resolvedOpp || sameTeam(resolvedOpp, cleanMain)) {
+            if (sameTeam(cleanMain, t.home)) resolvedOpp = String(t.away || '').trim();
+            else if (sameTeam(cleanMain, t.away)) resolvedOpp = String(t.home || '').trim();
+            else resolvedOpp = String(t.away || t.home || '').trim();
+        }
+
+        // Igual que en Pre-Cacheo: mostrar ambos equipos divididos lado a lado por defecto.
+        // Si son Local y Visitante del partido actual, Local a la izquierda (A) y Visitante a la derecha (B).
+        // Si se pulsa un rival histórico, el rival clicado queda en A y el rival de contraste en B.
+        let leftTeam = cleanMain;
+        let rightTeam = resolvedOpp;
+        let leftVenue = defaultVenue || 'all';
+        let rightVenue = oppDefaultVenue || 'all';
+
+        if (resolvedOpp && sameTeam(cleanMain, t.away) && sameTeam(resolvedOpp, t.home)) {
+            leftTeam = resolvedOpp;
+            rightTeam = cleanMain;
+            leftVenue = oppDefaultVenue || (defaultVenue === 'away' ? 'home' : 'all');
+            rightVenue = defaultVenue || 'all';
+        }
+
+        const hasDual = Boolean(rightTeam && !sameTeam(leftTeam, rightTeam));
         ih.open = true;
-        ih.compareMode = false;
-        ih.A.venue = defaultVenue || 'all';
+        ih.compareMode = hasDual;
+        ih.A.venue = leftVenue;
         ih.A.search = '';
-        loadInlineHistorySlot('A', teamName, oppName, false);
+        ih.B.venue = rightVenue;
+        ih.B.search = '';
+
+        const optsA = sameTeam(leftTeam, cleanMain) ? lookupOpts : {};
+        const optsB = sameTeam(rightTeam, cleanMain) ? lookupOpts : {};
+        loadInlineHistorySlot('A', leftTeam, rightTeam, false, optsA);
+        if (hasDual) {
+            loadInlineHistorySlot('B', rightTeam, leftTeam, false, optsB);
+        }
         $('fc-pc-compare-zone-host')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
@@ -4105,7 +4809,9 @@
         const t = state.data?.target || {};
         ih.compareMode = !ih.compareMode;
         if (ih.compareMode) {
-            const opp = ih.A.oppName
+            const existingB = (ih.B.teamName && !sameTeam(ih.B.teamName, ih.A.teamName)) ? ih.B.teamName : '';
+            const opp = existingB
+                || ih.A.oppName
                 || (sameTeam(ih.A.teamName, t.home) ? t.away : (sameTeam(ih.A.teamName, t.away) ? t.home : (t.away || t.home)));
             if (opp) {
                 loadInlineHistorySlot('B', opp, ih.A.teamName, false);
@@ -4121,7 +4827,13 @@
             tabContent.innerHTML = '<div class="fc-loading-card"><div class="spinner-border text-primary spinner-border-sm me-2"></div>Actualizando historial previo en vivo...</div>';
         }
         try {
-            const url = `/api/ficha_completa/${encodeURIComponent(MATCH_ID)}${forceRefresh ? '?refresh=1' : ''}`;
+            const qs = [];
+            if (IS_BLIND) {
+                qs.push('blind=1');
+            } else if (forceRefresh) {
+                qs.push('refresh=1');
+            }
+            const url = `/api/ficha_completa/${encodeURIComponent(MATCH_ID)}${qs.length ? '?' + qs.join('&') : ''}`;
             const data = await fetchJson(url);
             state.data = data;
             if (!forceRefresh) {
@@ -4131,6 +4843,26 @@
                 state.standingsCurrentSeason = '';
                 state.standingsAvailableSeasons = [];
                 state.standingsCacheBySeason.clear();
+
+                state.filters.scope = 'venue';
+                state.filters.sameLeagueOnly = true;
+                const tbl = data.tables || {};
+                const targetLid = data.target?.league_id || '';
+                const hv = tbl.home_venue || [];
+                const av = tbl.away_venue || [];
+                const ha = tbl.home_all || [];
+                const aa = tbl.away_all || [];
+                const isSameLeague = (r) => rowMatchesTargetLeague(r, targetLid);
+                if (hv.filter(isSameLeague).length === 0 && av.filter(isSameLeague).length === 0) {
+                    if (ha.filter(isSameLeague).length > 0 || aa.filter(isSameLeague).length > 0) {
+                        state.filters.scope = 'all';
+                    } else if (ha.length > 0 || aa.length > 0) {
+                        state.filters.sameLeagueOnly = false;
+                        if (hv.length === 0 && av.length === 0) {
+                            state.filters.scope = 'all';
+                        }
+                    }
+                }
             }
             preSeedCachesFromCard(data.row0);
             updateTopbar();
@@ -4351,7 +5083,12 @@
                 openInlineTeamHistory(
                     openHistBtn.dataset.fcOpenInlineHistory,
                     openHistBtn.dataset.opp || '',
-                    openHistBtn.dataset.defaultVenue || 'all'
+                    openHistBtn.dataset.defaultVenue || 'all',
+                    openHistBtn.dataset.oppVenue || 'all',
+                    {
+                        matchId: openHistBtn.dataset.mid || '',
+                        teamId: openHistBtn.dataset.teamId || '',
+                    }
                 );
                 return;
             }
@@ -4373,10 +5110,19 @@
             }
 
             if (ev.target.closest('#fc-th-refresh-live')) {
-                const aTeam = state.inlineHistory.A.teamName;
-                if (aTeam) loadInlineHistorySlot('A', aTeam, state.inlineHistory.A.oppName, true);
-                if (state.inlineHistory.compareMode && state.inlineHistory.B.teamName) {
-                    loadInlineHistorySlot('B', state.inlineHistory.B.teamName, state.inlineHistory.B.oppName, true);
+                const aSlot = state.inlineHistory.A;
+                if (aSlot.teamName) {
+                    loadInlineHistorySlot('A', aSlot.teamName, aSlot.oppName, true, {
+                        matchId: aSlot.matchId || '',
+                        teamId: aSlot.teamId || '',
+                    });
+                }
+                const bSlot = state.inlineHistory.B;
+                if (state.inlineHistory.compareMode && bSlot.teamName) {
+                    loadInlineHistorySlot('B', bSlot.teamName, bSlot.oppName, true, {
+                        matchId: bSlot.matchId || '',
+                        teamId: bSlot.teamId || '',
+                    });
                 }
                 return;
             }
@@ -4389,6 +5135,19 @@
             if (ev.target.closest('#fc-th-close')) {
                 state.inlineHistory.open = false;
                 refreshInlineCompareZoneDom();
+                return;
+            }
+
+            const crBothBtn = ev.target.closest('[data-fc-cr-both-stats]');
+            if (crBothBtn) {
+                toggleInlineCrBothStats(crBothBtn);
+                return;
+            }
+
+            const crRetryBtn = ev.target.closest('[data-fc-cr-slot-retry]');
+            if (crRetryBtn) {
+                const slot = crRetryBtn.closest('.fc-cr-stats-slot');
+                if (slot) loadInlineCrStatsSlot(slot, true);
                 return;
             }
 
@@ -4426,6 +5185,20 @@
             const sendDualBtn = ev.target.closest('[data-fc-send-dual]');
             if (sendDualBtn) {
                 loadActionIntoInspector('stats', metaFromDataset(sendDualBtn.dataset));
+                return;
+            }
+
+            const useAnchorBtn = ev.target.closest('[data-fc-use-anchor]');
+            if (useAnchorBtn) {
+                const side = useAnchorBtn.dataset.fcUseAnchor;
+                const mid = useAnchorBtn.dataset.mid;
+                if (side && mid) {
+                    state.activeTab = 'triangulation';
+                    renderActiveTab();
+                    if (window.FichaTriangulation && typeof window.FichaTriangulation.selectAnchor === 'function') {
+                        window.FichaTriangulation.selectAnchor(side, mid, state.filters.scope === 'all' ? 'total' : 'venue');
+                    }
+                }
                 return;
             }
 
@@ -4680,7 +5453,11 @@
                 const sKey = thSel.dataset.fcThSelect;
                 const otherKey = sKey === 'A' ? 'B' : 'A';
                 const opp = state.inlineHistory[otherKey]?.teamName || state.inlineHistory[sKey]?.oppName || '';
-                if (thSel.value) loadInlineHistorySlot(sKey, thSel.value, opp, false);
+                if (thSel.value && state.inlineHistory[sKey]) {
+                    state.inlineHistory[sKey].venue = 'all';
+                    state.inlineHistory[sKey].search = '';
+                    loadInlineHistorySlot(sKey, thSel.value, opp, false);
+                }
                 return;
             }
             if (ev.target && ev.target.id === 'fc-filter-same-league') {

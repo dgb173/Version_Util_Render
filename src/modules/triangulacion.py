@@ -454,11 +454,21 @@ def _pick_mirror_rival_info(
     cover_code = "SIN_DATO"
     home_team = ""
     away_team = ""
+    team_exig: Optional[float] = None
+    ou_num: Optional[float] = None
+    ou_res = "SIN_DATO"
+    venue = venue_filter
+    league_id = ""
 
     if chosen_row is not None:
         rival_name = chosen_row.get("rival", "")
         rival_id = _clean_id(chosen_row.get("rival_id"))
         score = chosen_row.get("score", "-")
+        team_exig = chosen_row.get("team_exig")
+        ou_num = chosen_row.get("ou_num")
+        ou_res = chosen_row.get("ou_res", "SIN_DATO")
+        venue = chosen_row.get("venue", venue_filter)
+        league_id = chosen_row.get("league_id", "")
         ah_str = chosen_row.get("ah", "-")
         ah_num = chosen_row.get("ah_num")
         ou_str = chosen_row.get("ou", "-")
@@ -482,12 +492,15 @@ def _pick_mirror_rival_info(
         raw_ah = src.get("ah") or src.get("handicap_line_raw") or src.get("handicap")
         ah_num = ps2._parse_ah(raw_ah)
         ah_str = _fmt_line(ah_num) if ah_num is not None else _safe_str(raw_ah, "-")
-        ou_str, _ = _collapse_ou_valid(src.get("ou") or src.get("ou_line") or src.get("over_under_line_raw"))
+        ou_str, ou_num = _collapse_ou_valid(src.get("ou") or src.get("ou_line") or src.get("over_under_line_raw"))
         match_date = _short_date(src.get("date"))
         match_id = _clean_id(src.get("match_id"))
         st = ps2._parse_score(score)
+        if st:
+            ou_res = _eval_ou(st[0], st[1], ou_num)
         if st and ah_num is not None:
             exig = ah_num if side == "home" else -ah_num
+            team_exig = round(exig, 2)
             gf_val = st[0] if side == "home" else st[1]
             ga_val = st[1] if side == "home" else st[0]
             ev = _eval_ah_for_exig(gf_val, ga_val, exig)
@@ -511,6 +524,12 @@ def _pick_mirror_rival_info(
         "ah": ah_str,
         "ah_num": ah_num,
         "ou": ou_str,
+        "ou_num": ou_num,
+        "ou_res": ou_res,
+        "team_exig": team_exig,
+        "team_hcp": _fmt_team_hcp(team_exig),
+        "venue": venue,
+        "league_id": league_id,
         "covered_ah": covered_ah,
         "cover_code": cover_code,
     }
@@ -556,6 +575,7 @@ def _fetch_raw_bundle(
         target_match,
         clean_id,
         force_refresh=force_refresh,
+        blind=False,
         allow_live_fetch=not snapshot_only,
     )
 
@@ -1108,35 +1128,152 @@ def _build_direct_common_rivals(
 
 def _evaluate_col3_pair(m_eval: Dict[str, Any], m_ref: Dict[str, Any]) -> Tuple[str, str, str]:
     """
-    Modo 2 (Col3) fiel a `evaluateCommonRivalCol3Ah` en `ou_context_analyzer.js`:
-    - Si ambos cubren su AH (COVER / HALF_WIN), marcar IGUALA.
-    - En caso contrario: comparar W/D/L y luego lectura de hándicap.
+    Regla 1 · Cobertura Real (Col3) con valor numérico:
+    ✓ = 1, ½✓ = 0.5, = = 0, ½✗ = -0.5, ✗ = -1.
+    MEJORA solo si actual > 0 y espejo <= 0; EMPEORA solo si actual <= 0 y espejo > 0.
+    Ambos fallan (✗ vs ✗) o ambos cubren (✓ vs ✓) => IGUALA siempre.
     """
-    e_cov = m_eval.get("ah_eval", {}).get("collapsed")
-    r_cov = m_ref.get("ah_eval", {}).get("collapsed")
-
-    if e_cov == "COVER" and r_cov == "COVER":
+    cov_actual = _cov_value(m_eval)
+    cov_espejo = _cov_value(m_ref)
+    if cov_actual is None or cov_espejo is None:
         return "IGUALA", "● Iguala", "is-eq"
-
-    wdl_rank = {"W": 2, "D": 1, "L": 0}
-    e_wdl = wdl_rank.get(m_eval.get("wdl"), -1)
-    r_wdl = wdl_rank.get(m_ref.get("wdl"), -1)
-    if e_wdl >= 0 and r_wdl >= 0:
-        if e_wdl > r_wdl:
-            return "MEJORA", "▲ Mejora", "is-up"
-        if e_wdl < r_wdl:
-            return "EMPEORA", "▼ Empeora", "is-down"
-
-    ah_rank = {"COVER": 2, "PUSH": 1, "NO_COVER": 0}
-    e_ah = ah_rank.get(e_cov, -1)
-    r_ah = ah_rank.get(r_cov, -1)
-    if e_ah >= 0 and r_ah >= 0:
-        if e_ah > r_ah:
-            return "MEJORA", "▲ Mejora", "is-up"
-        if e_ah < r_ah:
-            return "EMPEORA", "▼ Empeora", "is-down"
-
+    if cov_actual > 0 and cov_espejo <= 0:
+        return "MEJORA", "▲ Mejora", "is-up"
+    if cov_actual <= 0 and cov_espejo > 0:
+        return "EMPEORA", "▼ Empeora", "is-down"
     return "IGUALA", "● Iguala", "is-eq"
+
+
+_COV_VALUE = {
+    "COVER": 1.0,
+    "HALF_WIN": 0.5,
+    "PUSH": 0.0,
+    "HALF_LOSS": -0.5,
+    "NO_COVER": -1.0,
+}
+_LOCALIA_FACTOR = 0.40
+
+
+def _cov_value(m: Dict[str, Any]) -> Optional[float]:
+    code = (m.get("ah_eval") or {}).get("code")
+    return _COV_VALUE.get(code)
+
+
+def _ah_ajustado(exig: Optional[float], venue: str) -> Optional[float]:
+    """Regla 2 · Ajuste Localía: H => ah - 0.40 ; V => ah + 0.40."""
+    if exig is None:
+        return None
+    return round(exig - _LOCALIA_FACTOR, 2) if venue == "home" else round(exig + _LOCALIA_FACTOR, 2)
+
+
+def _fmt_team_hcp(team_exig: Optional[float]) -> str:
+    """Convierte la exigencia de un equipo (positivo = da goles) a su hándicap visible (-0.75 / +0.5 / 0)."""
+    if team_exig is None:
+        return "-"
+    h = -team_exig
+    if abs(h) < 0.01:
+        return "0"
+    return f"+{_fmt_line(abs(h))}" if h > 0 else f"-{_fmt_line(abs(h))}"
+
+
+def _is_under_row(m: Dict[str, Any], target_ou: Optional[float]) -> bool:
+    if m.get("ou_res") in ("UNDER", "OVER", "PUSH"):
+        return m.get("ou_res") == "UNDER"
+    return _eval_ou(m.get("hg"), m.get("ag"), target_ou) == "UNDER"
+
+
+def _synthesize_column(
+    mirror: Dict[str, Any],
+    anchor_team: str,
+    eval_team: str,
+    today_exig: Optional[float],
+    target_ou: Optional[float],
+    ou_disp: str,
+) -> Dict[str, Any]:
+    """
+    Regla 3 · Cruce Ancla vs Hoy y Regla 4 (prioridad del Ancla en O/U) para una columna.
+    AH Teórico = AH Ancla − ΔAH medio ; Edge = AH Hoy − AH Teórico (perspectiva del equipo ancla).
+    """
+    pairs = mirror.get("pairs") or []
+    anchor = mirror.get("mirror_match") or {}
+    anchor_exig = anchor.get("team_exig")
+
+    deltas = [p["delta_ah_adj"] for p in pairs if p.get("delta_ah_adj") is not None]
+    delta_medio = round(sum(deltas) / len(deltas), 2) if deltas else None
+
+    ah_teorico: Optional[float] = None
+    edge: Optional[float] = None
+    signal_code = "SIN_DATOS"
+    signal_label = "SIN DATOS AH"
+    signal_team = ""
+    signal_line = ""
+    signal_is_fav: Optional[bool] = None
+
+    if anchor_exig is not None and delta_medio is not None and today_exig is not None:
+        ah_teorico = round(anchor_exig - delta_medio, 2)
+        edge = round(today_exig - ah_teorico, 2)
+        if abs(edge) < 0.25:
+            signal_code = "AJUSTADA"
+            signal_label = "LÍNEA AJUSTADA"
+        elif edge > 0:
+            # El mercado pide de más al equipo ancla => valor en el rival de hoy
+            signal_code = "VALUE"
+            signal_team = eval_team
+            signal_line = _fmt_team_hcp(-today_exig)
+            signal_is_fav = (-today_exig) > 0.01
+        else:
+            # El mercado rebajó de más al equipo ancla => valor en el equipo ancla
+            signal_code = "VALUE"
+            signal_team = anchor_team
+            signal_line = _fmt_team_hcp(today_exig)
+            signal_is_fav = today_exig > 0.01
+        if signal_code == "VALUE":
+            role = "FAVORITO" if signal_is_fav else ("NO FAVORITO" if signal_is_fav is False else "")
+            signal_label = f"SEÑAL {role} · {signal_team} {signal_line}".replace("  ", " ")
+
+    # O/U: prioridad del Ancla
+    under_count = 0
+    for p in pairs:
+        if _is_under_row(p["ref_match"], target_ou):
+            under_count += 1
+        if _is_under_row(p["eval_match"], target_ou):
+            under_count += 1
+    total_ou = len(pairs) * 2
+    under_ratio = round(under_count / total_ou, 3) if total_ou else None
+    anchor_under = anchor.get("ou_res") == "UNDER"
+    ou_signal = bool(anchor_under and total_ou > 0 and under_ratio is not None and under_ratio >= 0.65)
+
+    cover_actual = sum(1 for p in pairs if (p.get("cov_actual") or 0) > 0)
+    cover_espejo = sum(1 for p in pairs if (p.get("cov_espejo") or 0) > 0)
+
+    return {
+        "anchor_team": anchor_team,
+        "eval_team": eval_team,
+        "anchor_exig": anchor_exig,
+        "anchor_hcp": _fmt_team_hcp(anchor_exig),
+        "today_exig": today_exig,
+        "today_hcp": _fmt_team_hcp(today_exig),
+        "delta_medio": delta_medio,
+        "ah_teorico": ah_teorico,
+        "ah_teorico_hcp": _fmt_team_hcp(ah_teorico),
+        "edge": edge,
+        "signal_code": signal_code,
+        "signal_label": signal_label,
+        "signal_team": signal_team,
+        "signal_line": signal_line,
+        "signal_is_fav": signal_is_fav,
+        "rows": len(pairs),
+        "rows_with_delta": len(deltas),
+        "cover_actual": cover_actual,
+        "cover_espejo": cover_espejo,
+        "under_count": under_count,
+        "under_total": total_ou,
+        "under_ratio": under_ratio,
+        "anchor_under": anchor_under,
+        "ou_signal": ou_signal,
+        "ou_label": f"SEÑAL UNDER {ou_disp}" if ou_signal else "O/U NEUTRO",
+        "ou_vetoed": False,
+    }
 
 
 def _build_mirror_col3(
@@ -1211,6 +1348,9 @@ def _build_mirror_col3(
 
         ev_v = "H" if em.get("venue") == "home" else "V"
         rf_v = "H" if rm.get("venue") == "home" else "V"
+        e_adj = _ah_ajustado(e_exig, em.get("venue", ""))
+        r_adj = _ah_ajustado(r_exig, rm.get("venue", ""))
+        delta_ah_adj = round(e_adj - r_adj, 2) if (e_adj is not None and r_adj is not None) else None
         pairs.append({
             "rival": em.get("rival") or rm.get("rival") or rn,
             "venue_rel": f"{rf_v}={ev_v}" if rf_v == ev_v else f"{rf_v}≠{ev_v}",
@@ -1220,7 +1360,10 @@ def _build_mirror_col3(
             "perf": perf,
             "verdict_label": verdict_label,
             "verdict_cls": verdict_cls,
+            "cov_espejo": _cov_value(rm),
+            "cov_actual": _cov_value(em),
             "ah_diff": ah_diff,
+            "delta_ah_adj": delta_ah_adj,
             "margin_diff": margin_diff,
             "gol_diff": gol_diff,
             "ou_compare": ou_compare,

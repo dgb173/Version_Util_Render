@@ -1267,7 +1267,15 @@ def get_requests_session_of():
             _requests_session = session
         return _requests_session
 
-def get_match_progression_stats_data(match_id: str) -> pd.DataFrame | None:
+def get_match_progression_stats_data(match_id: str):
+    for host in dict.fromkeys([BASE_URL_OF, "https://www.thscore5.com"]):
+        frame = _get_match_progression_stats_from_source(match_id, host)
+        if frame is not None and not frame.empty:
+            return frame
+    return None
+
+
+def _get_match_progression_stats_from_source(match_id: str, stats_base: str) -> pd.DataFrame | None:
     if not match_id or not str(match_id).isdigit():
         return None
     match_id = str(match_id)
@@ -1291,7 +1299,7 @@ def get_match_progression_stats_data(match_id: str) -> pd.DataFrame | None:
 
     # 1. Consulta AJAX directa a NowGoal (type=15 sirve tT_f)
     try:
-        ajax_url = f"{BASE_URL_OF}/Ajax/SoccerAjax?type=15&id={match_id}"
+        ajax_url = f"{stats_base}/Ajax/SoccerAjax?type=15&id={match_id}"
         resp_ajax = session.get(ajax_url, timeout=(3.0, 4.0), verify=False)
         if resp_ajax.status_code == 200:
             dj = resp_ajax.json() if resp_ajax.text.startswith("{") else {}
@@ -1321,7 +1329,7 @@ def get_match_progression_stats_data(match_id: str) -> pd.DataFrame | None:
 
     # 2. Fallback: Página HTML live si AJAX no devolvió stats
     if not collected:
-        url = f"{BASE_URL_OF}/match/live-{match_id}"
+        url = f"{stats_base}/match/live-{match_id}"
         try:
             response = session.get(url, timeout=(5.0, 18.0), verify=False)
             if response.status_code == 200:

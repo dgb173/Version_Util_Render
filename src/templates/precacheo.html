@@ -14237,7 +14237,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                         </div>
                         <div class="d-flex align-items-center justify-content-center gap-1">
                             <span>Sin stats en NowGoal</span>
-                            <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" style="font-size:0.48rem; line-height:1.2;" onclick="const b=this.closest('.cell-stats-btn-wrap').querySelector('.pre-cell-quick-stats-btn'); if(b){ const s=this.closest('.cell-inline-stats-slot'); if(s) { s.dataset.loaded='0'; s.style.display='none'; } toggleCellInlineStats(b, event); }" title="Reintentar consultar estadísticas">🔄 Reintentar</button>
+                            <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1" style="font-size:0.48rem; line-height:1.2;" onclick="const b=this.closest('.cell-stats-btn-wrap').querySelector('.pre-cell-quick-stats-btn'); if(b){ const s=this.closest('.cell-inline-stats-slot'); if(s) { s.dataset.loaded='0'; s.style.display='none'; } toggleCellInlineStats(b, event, true); }" title="Reintentar consultar estadísticas">🔄 Reintentar</button>
                         </div>
                     </div>
                 `;
@@ -14310,7 +14310,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             `;
         }
 
-        async function toggleCellInlineStats(btn, event) {
+        async function toggleCellInlineStats(btn, event, forceRefresh = false) {
             if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
             if (!btn) return;
 
@@ -14343,7 +14343,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
 
             const cacheKey = matchId ? `id_${matchId}` : `${homeTeam}_${awayTeam}_${date}`;
 
-            if (window._quickMatchStatsCache && window._quickMatchStatsCache[cacheKey]) {
+            if (!forceRefresh && window._quickMatchStatsCache && window._quickMatchStatsCache[cacheKey]) {
                 const cached = window._quickMatchStatsCache[cacheKey];
                 const cachedStats = Array.isArray(cached) ? cached : (cached ? cached.stats : []);
                 const cachedOu = (!Array.isArray(cached) && cached && cached.ou) ? cached.ou : ou;

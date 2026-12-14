@@ -5632,6 +5632,16 @@ def api_triangulacion(match_id):
                     message += ' en los datos guardados. Pulsa «Completar en vivo» para buscarlo en NowGoal.'
                 return jsonify({'status': 'error', 'error': message}), 404
 
+        analyst_view = request.args.get('view') == 'analyst' or any(key in request.args for key in ('scope', 'window_6m', 'anchor_home_match_id', 'anchor_away_match_id'))
+        if analyst_view:
+            from modules.triangulation_analyst import build_payload
+            payload = build_payload(target_match, clean_id, al_dia=al_dia, same_league=same_league,
+                scope=request.args.get('scope', 'venue'),
+                window_6m=request.args.get('window_6m', '1') != '0',
+                anchor_home_match_id=request.args.get('anchor_home_match_id', ''),
+                anchor_away_match_id=request.args.get('anchor_away_match_id', ''), force_refresh=force_refresh)
+            return jsonify(payload)
+
         payload = triangulacion.build_triangulacion_payload(
             target_match=target_match,
             match_id=clean_id,
