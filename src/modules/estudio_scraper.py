@@ -1339,9 +1339,10 @@ def _get_match_progression_stats_from_source(match_id: str, stats_base: str) -> 
                     for li in stat_list.find_all('li'):
                         if (title_span := li.find('span', class_='stat-title')):
                             raw_title = title_span.get_text(strip=True)
+                            raw_title = {'จำนวนเตะมุม': 'Corner Kicks', 'จำนวน่เตะมุม': 'Corner Kicks', 'จำนวนใบแดง': 'Red Cards', 'จำนวนการยิง': 'Shots', 'จำนวนยิงเข้ากรอบ': 'Shots on Goal', 'บุก': 'Attacks', 'บุกอันตราย': 'Dangerous Attacks', 'อัตราครองบอล': 'Possession'}.get(raw_title, raw_title)
                             values = [v.get_text(strip=True) for v in li.find_all('span', class_='stat-c')]
                             if len(values) == 2:
-                                collected[raw_title] = {"Home": values[0], "Away": values[1]}
+                                collected.setdefault(raw_title, {"Home": values[0], "Away": values[1]})
         except requests.RequestException:
             pass
 
