@@ -60,6 +60,7 @@ _U19_PATTERNS = [
     r"\bnorwegian\s+junior\s+u19\b",
     r"\bswitzerland\s+u19\b",
     r"\bportugal\s+juniores\b",
+    r"ยู\s*1[5-9]",
 ]
 
 # 2. Torneos específicos por país
@@ -71,6 +72,10 @@ _SPECIFIC_COUNTRY_PATTERNS = [
     r"\brussia\s+youth\s+championship\b",
     r"\bsaudi\s+arabia\s+youth\s+league\b",
     r"\bcambodia\s+development\s+league\b",
+    r"ลีกเยาวชนอิตาลี",
+    r"เยอรมัน\s*จูเนียร์",
+    r"สเปน\s*ยูธ",
+    r"เวียดนาม.*ยู\s*1[5-9]",
 ]
 
 # 3. Ligas U20 / Brasil / Qatar / Colombia / Irlanda pedidas expresamente
@@ -104,6 +109,7 @@ UNBETTABLE_TEAM_PATTERNS = [
     r"\bsub[\s\-_]?(?:1[5-9])\b",
     r"\bunder[\s\-_]?(?:1[5-9])\b",
     r"\bprimavera\b",
+    r"ยู\s*1[5-9]",
 ]
 
 _RE_LEAGUE = re.compile("|".join(UNBETTABLE_LEAGUE_PATTERNS), re.IGNORECASE)

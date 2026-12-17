@@ -38,17 +38,51 @@ REGIONAL = os.getenv("GITHUB_ACTIONS") == "true"
 if REGIONAL:
     from .fixture_names import teams, leagues
 
-BASE_URL_OF = os.getenv("NOWGOAL_BASE_URL", "https://www.thscore5.com" if REGIONAL else "https://www.nowgoal.net").rstrip("/")
+BASE_URL_OF = os.getenv("NOWGOAL_BASE_URL", "https://live.nowgoal.life" if REGIONAL else "https://www.nowgoal.net").rstrip("/")
 SELENIUM_TIMEOUT_SECONDS_OF = 10
 PLACEHOLDER_NODATA = "*(No disponible)*"
 REQUEST_TIMEOUT_SECONDS = 10
 REQUEST_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-    "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
     "Connection": "keep-alive",
     "Referer": BASE_URL_OF,
 }
+_THAI_SCRIPT_RE = re.compile(r"[\u0E00-\u0E7F]")
+_THAI_WOMEN_RE = re.compile(r"\(\s*ญ\s*\)")
+_THAI_U_AGE_RE = re.compile(r"ยู\s*(\d{2})")
+
+
+def _has_thai_script_of(value) -> bool:
+    return bool(value and _THAI_SCRIPT_RE.search(str(value)))
+
+
+def _normalize_thai_markers_of(value) -> str:
+    if value is None:
+        return ""
+    text = str(value)
+    text = _THAI_WOMEN_RE.sub("(W)", text)
+    text = _THAI_U_AGE_RE.sub(r"U\1", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _set_english_cookie_of(session, host_or_url: str) -> None:
+    if not host_or_url:
+        return
+    from urllib.parse import urlparse
+    raw = str(host_or_url).strip()
+    hostname = urlparse(raw if "://" in raw else f"https://{raw}").hostname
+    if not hostname or "thscore" in hostname:
+        return
+    targets = [hostname]
+    parts = hostname.split(".")
+    if len(parts) >= 2:
+        root_domain = "." + ".".join(parts[-2:])
+        if root_domain not in targets:
+            targets.append(root_domain)
+    for dom in targets:
+        session.cookies.set("localUICulture", "1", domain=dom, path="/")
 SOUP_CACHE_TTL_SECONDS = 45
 STATS_CACHE_TTL_SECONDS = 300
 ANALYSIS_CACHE_TTL_SECONDS = 120
@@ -1264,11 +1298,20 @@ def get_requests_session_of():
             session.mount("https://", adapter)
             session.mount("http://", adapter)
             session.headers.update(REQUEST_HEADERS)
+            for default_host in ("live.nowgoal.life", "www.nowgoal.net"):
+                _set_english_cookie_of(session, default_host)
             _requests_session = session
         return _requests_session
 
 def get_match_progression_stats_data(match_id: str):
-    for host in dict.fromkeys([BASE_URL_OF, "https://www.thscore5.com"]):
+    hosts = [
+        BASE_URL_OF,
+        "https://live.nowgoal.life",
+        "https://www.nowgoal.net",
+        "https://live14.goaloo28.com",
+        "https://www.thscore5.com",
+    ]
+    for host in dict.fromkeys(h.rstrip("/") for h in hosts if h):
         frame = _get_match_progression_stats_from_source(match_id, host)
         if frame is not None and not frame.empty:
             return frame
@@ -1406,19 +1449,35 @@ def get_rival_b_for_original_h2h_of(soup, league_id=None):
 def get_h2h_details_for_original_logic_of(key_match_id, rival_a_id, rival_b_id, rival_a_name="Rival A", rival_b_name="Rival B"):
     if not all([key_match_id, rival_a_id, rival_b_id]):
         return {"status": "error", "resultado": "N/A (Datos incompletos para H2H)"}
-    
-    url = f"{BASE_URL_OF}/match/h2h-{key_match_id}"
-    try:
-        session = get_requests_session_of()
-        response = session.get(url, timeout=(5.0, 18.0), verify=False)
-        response.raise_for_status()
-        soup = _history_soup(response.text)
-        
-        # Extraer odds del script Vs_hOdds
-        odds_map = extract_vs_odds(soup)
-        
-    except Exception as e:
-        return {"status": "error", "resultado": f"N/A (Error Requests en H2H Col3: {type(e).__name__})"}
+
+    candidate_hosts = list(dict.fromkeys([
+        BASE_URL_OF.rstrip("/"),
+        "https://live.nowgoal.life",
+        "https://www.nowgoal.net",
+        "https://live14.goaloo28.com",
+        *(["https://www.thscore5.com"] if REGIONAL else []),
+    ]))
+    session = get_requests_session_of()
+    soup = None
+    odds_map = {}
+    last_exc = None
+    for host in candidate_hosts:
+        url = f"{host}/match/h2h-{key_match_id}"
+        try:
+            _set_english_cookie_of(session, host)
+            response = session.get(url, timeout=(5.0, 18.0), verify=False)
+            response.raise_for_status()
+            candidate_soup = _history_soup(response.text)
+            if candidate_soup.find("table", id="table_v2"):
+                soup = candidate_soup
+                odds_map = extract_vs_odds(soup)
+                if not any(_has_thai_script_of(a.get_text(" ", strip=True)) for a in soup.select("table#table_v2 a")):
+                    break
+        except Exception as e:
+            last_exc = e
+            continue
+    if soup is None:
+        return {"status": "error", "resultado": f"N/A (Error Requests en H2H Col3: {type(last_exc).__name__ if last_exc else 'NoData'})"}
 
     if not (table := soup.find("table", id="table_v2")):
         return {"status": "error", "resultado": "N/A (Tabla H2H Col3 no encontrada)"}
@@ -1496,9 +1555,15 @@ def get_team_league_info_from_script_of(soup):
     away_name = find_val(r"gName:\s*" + js_string) or "N/A"
     league_name = find_val(r"lName:\s*" + js_string) or "N/A"
     if REGIONAL:
-        home_name = teams.get(home_id, home_name)
-        away_name = teams.get(away_id, away_name)
-        league_name = leagues.get(league_id, league_name)
+        if _has_thai_script_of(home_name):
+            translated = teams.get(home_id)
+            home_name = translated if (translated and not _has_thai_script_of(translated)) else _normalize_thai_markers_of(home_name)
+        if _has_thai_script_of(away_name):
+            translated = teams.get(away_id)
+            away_name = translated if (translated and not _has_thai_script_of(translated)) else _normalize_thai_markers_of(away_name)
+        if _has_thai_script_of(league_name):
+            translated = leagues.get(league_id)
+            league_name = translated if (translated and not _has_thai_script_of(translated)) else _normalize_thai_markers_of(league_name)
     return home_id, away_id, league_id, home_name, away_name, league_name
 
 def _parse_date_ddmmyyyy(d: str) -> tuple:
@@ -2560,35 +2625,71 @@ def extract_comparative_match_of(soup, table_id, main_team, opponent, league_id,
 def _history_soup(content):
     soup = BeautifulSoup(content, "lxml")
     if REGIONAL:
-        for link in soup.select("table[id^=table_v] a[onclick]"):
-            match = re.search(r"team\((\d+)\)", link["onclick"], re.I)
-            if match and match[1] in teams:
-                link.string = teams[match[1]]
+        for link in soup.select("a[onclick]"):
+            onclick_val = link.get("onclick") or ""
+            match = re.search(r"team\((\d+)\)", onclick_val, re.I)
+            if match:
+                current_txt = link.get_text(" ", strip=True)
+                if _has_thai_script_of(current_txt):
+                    translated = teams.get(match[1])
+                    if translated and not _has_thai_script_of(translated):
+                        link.string = translated
+                    elif current_txt:
+                        link.string = _normalize_thai_markers_of(current_txt)
+        for tr in soup.select("table[id^=table_v] tr[name]"):
+            lid = str(tr.get("name") or "").strip()
+            if lid and lid in leagues:
+                l_txt = leagues[lid]
+                if l_txt and not _has_thai_script_of(l_txt):
+                    td_league = tr.find("td")
+                    if td_league and _has_thai_script_of(td_league.get_text(" ", strip=True)):
+                        span = td_league.find("a") or td_league.find("span")
+                        if span:
+                            span.string = l_txt
     return soup
+
+
+def _soup_has_thai_match_info_of(soup) -> bool:
+    _, _, _, h_n, a_n, l_n = get_team_league_info_from_script_of(soup)
+    if any(_has_thai_script_of(val) for val in (h_n, a_n, l_n)):
+        return True
+    for link in soup.select("table#table_v1 a, table#table_v2 a, table#table_v3 a"):
+        if _has_thai_script_of(link.get_text(" ", strip=True)):
+            return True
+    return False
 
 
 def _load_main_match_soup(main_match_id: str):
     candidate_hosts = list(dict.fromkeys([
-        BASE_URL_OF.rstrip("/"),
         "https://live.nowgoal.life",
         "https://www.nowgoal.net",
         "https://nowgoal.net",
-        "https://www.nowgoal2.top",
-        "https://nowgoal2.top",
+        "https://live14.goaloo28.com",
         "https://live10.goaloo28.com",
         "https://live1.goaloo28.com",
+        BASE_URL_OF.rstrip("/"),
+        "https://www.nowgoal2.top",
+        "https://nowgoal2.top",
+        *(["https://www.thscore5.com"] if REGIONAL else []),
     ]))
     session = get_requests_session_of()
     last_error = None
-    cloudflare_blocked = False
+    cloudflare_hosts = 0
+    thai_fallback_soup = None
     for host in candidate_hosts:
         main_page_url = f"{host}/match/h2h-{main_match_id}"
         try:
+            _set_english_cookie_of(session, host)
             response = session.get(main_page_url, timeout=(4.0, REQUEST_TIMEOUT_SECONDS), verify=False)
             response.raise_for_status()
             soup = _history_soup(response.text)
             if soup.find("table", id="table_v1") or soup.find("table", id="table_v2"):
-                return soup
+                if not _soup_has_thai_match_info_of(soup):
+                    return soup
+                if thai_fallback_soup is None:
+                    thai_fallback_soup = soup
+                logging.warning("NowGoal H2H %s en %s contiene tailandés; probando siguiente espejo en inglés.", main_match_id, host)
+                continue
             last_error = ValueError(f"Tablas de historial ausentes en {host}")
         except requests.exceptions.RequestException as exc:
             last_error = exc
@@ -2600,20 +2701,23 @@ def _load_main_match_soup(main_match_id: str):
                 or "security check" in response_text
                 or "just a moment" in response_text
             ):
-                cloudflare_blocked = True
+                cloudflare_hosts += 1
                 logging.warning(
-                    "NowGoal H2H bloqueado por Cloudflare en Render para %s (%s); se usará la caché local si existe",
+                    "NowGoal H2H bloqueado por Cloudflare para %s en %s; probando siguiente espejo.",
                     main_match_id,
                     host,
                 )
-                break
+                continue
             logging.warning("NowGoal H2H falló en %s para %s: %s", host, main_match_id, exc)
+    if thai_fallback_soup is not None:
+        return thai_fallback_soup
+    cloudflare_blocked = cloudflare_hosts == len(candidate_hosts)
     if sync_playwright is not None and not cloudflare_blocked:
         try:
             with _playwright_semaphore:
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch(headless=True)
-                    page = browser.new_page(locale="es-ES")
+                    page = browser.new_page(locale="en-US")
                     try:
                         for host in candidate_hosts:
                             response = None
@@ -2630,22 +2734,24 @@ def _load_main_match_soup(main_match_id: str):
                                 if response and response.status == 403:
                                     body_preview = " ".join(page.locator("body").inner_text(timeout=1500).split())[:300]
                                     if "cloudflare" in body_preview.lower() or "verificación de seguridad" in body_preview.lower():
-                                        cloudflare_blocked = True
                                         last_error = RuntimeError("NowGoal bloqueó la consulta con Cloudflare (HTTP 403)")
                                         logging.warning(
-                                            "NowGoal H2H bloqueado por Cloudflare en navegador para %s (%s); se omiten los demás mirrors",
+                                            "NowGoal H2H bloqueado por Cloudflare en navegador para %s (%s); probando siguiente espejo",
                                             main_match_id,
                                             host,
                                         )
-                                        break
+                                        continue
                                 page.wait_for_selector(
                                     "#table_v1, #table_v2",
                                     state="attached",
                                     timeout=10000,
                                 )
-                                soup = BeautifulSoup(page.content(), "lxml")
+                                soup = _history_soup(page.content())
                                 if soup.find("table", id="table_v1") or soup.find("table", id="table_v2"):
-                                    return soup
+                                    if not _soup_has_thai_match_info_of(soup):
+                                        return soup
+                                    if thai_fallback_soup is None:
+                                        thai_fallback_soup = soup
                             except Exception as exc:
                                 last_error = exc
                                 try:
@@ -2662,13 +2768,13 @@ def _load_main_match_soup(main_match_id: str):
                                     page.url,
                                     body_preview,
                                 )
-                                if cloudflare_blocked:
-                                    break
                     finally:
                         browser.close()
         except Exception as exc:
             last_error = exc
             logging.warning("No se pudo iniciar navegador para H2H %s: %s", main_match_id, exc)
+    if thai_fallback_soup is not None:
+        return thai_fallback_soup
     if last_error:
         raise last_error
     raise RuntimeError(f"No se pudo cargar el H2H {main_match_id} desde ningún dominio disponible")

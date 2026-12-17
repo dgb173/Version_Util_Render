@@ -35,18 +35,54 @@ REGIONAL = os.getenv("GITHUB_ACTIONS") == "true"
 if REGIONAL:
     from .fixture_names import teams, leagues
 
-NOWGOAL_BASE_HOSTS = (["https://www.thscore5.com"] if REGIONAL else []) + [
+NOWGOAL_BASE_HOSTS = [
+    "https://live.nowgoal.life",
     "https://www.nowgoal.net",
     "https://nowgoal.net",
-    "https://www.nowgoal2.top",
-    "https://nowgoal2.top",
+    "https://live14.goaloo28.com",
     "https://live10.goaloo28.com",
     "https://live1.goaloo28.com",
-]
+    "https://www.nowgoal2.top",
+    "https://nowgoal2.top",
+] + (["https://www.thscore5.com"] if REGIONAL else [])
+VALIDATION_ENGLISH_HOST = "https://live.nowgoal.life"
 NOWGOAL_RESULTS_PATH = "/football/results"
 
 _session_lock = threading.Lock()
 _shared_session: Optional[requests.Session] = None
+_THAI_SCRIPT_RE = re.compile(r"[\u0E00-\u0E7F]")
+_THAI_WOMEN_RE = re.compile(r"\(\s*ญ\s*\)")
+_THAI_U_AGE_RE = re.compile(r"ยู\s*(\d{2})")
+
+
+def _has_thai_script(value: Any) -> bool:
+    return bool(value and _THAI_SCRIPT_RE.search(str(value)))
+
+
+def _normalize_thai_markers(value: Any) -> str:
+    if value is None:
+        return ""
+    text = str(value)
+    text = _THAI_WOMEN_RE.sub("(W)", text)
+    text = _THAI_U_AGE_RE.sub(r"U\1", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _set_english_cookie(session: requests.Session, host_or_url: str) -> None:
+    if not host_or_url:
+        return
+    raw = str(host_or_url).strip()
+    hostname = urlparse(raw if "://" in raw else f"https://{raw}").hostname
+    if not hostname or "thscore" in hostname:
+        return
+    targets = [hostname]
+    parts = hostname.split(".")
+    if len(parts) >= 2:
+        root_domain = "." + ".".join(parts[-2:])
+        if root_domain not in targets:
+            targets.append(root_domain)
+    for dom in targets:
+        session.cookies.set("localUICulture", "1", domain=dom, path="/")
 
 
 def get_requests_session() -> requests.Session:
@@ -71,9 +107,11 @@ def get_requests_session() -> requests.Session:
                     "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
                 ),
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9",
                 "Connection": "keep-alive",
             })
+            for default_host in ("live.nowgoal.life", "www.nowgoal.net"):
+                _set_english_cookie(session, default_host)
             _shared_session = session
         return _shared_session
 
@@ -214,14 +252,19 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
 
     from urllib.parse import urlparse
 
+    thai_fallback: Optional[Tuple[str, Dict[str, Dict[str, str]]]] = None
+    thai_fallback_count = 10**9
+
     for host in NOWGOAL_BASE_HOSTS:
         try:
+            _set_english_cookie(session, host)
             home_resp = session.get(f"{host}/", timeout=5, verify=False)
             if home_resp.status_code != 200:
                 continue
 
             parsed_home = urlparse(home_resp.url)
             effective_host = f"{parsed_home.scheme}://{parsed_home.netloc}" if parsed_home.netloc else host.rstrip("/")
+            _set_english_cookie(session, effective_host)
 
             session.headers.update({
                 "Accept": "*/*",
@@ -272,6 +315,12 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
                         LOGGER.debug("Error fetching goal%s.xml on %s: %s", cid, effective_host, exc)
 
                 text_result = "\n".join(combined)
+                if _has_thai_script(text_result):
+                    thai_count = len(_THAI_SCRIPT_RE.findall(text_result))
+                    if thai_fallback is None or thai_count < thai_fallback_count:
+                        thai_fallback = (text_result, odds)
+                        thai_fallback_count = thai_count
+                    continue
                 return (text_result, odds) if return_odds else text_result
 
             # Fallback a bf_en.js si los anteriores fallaron
@@ -285,6 +334,12 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
                         verify=False,
                     )
                     if resp.status_code == 200 and ("A[" in resp.text or "var A" in resp.text):
+                        if _has_thai_script(resp.text):
+                            thai_count = len(_THAI_SCRIPT_RE.findall(resp.text))
+                            if thai_fallback is None or thai_count < thai_fallback_count:
+                                thai_fallback = (resp.text, {})
+                                thai_fallback_count = thai_count
+                            continue
                         return (resp.text, {}) if return_odds else resp.text
                 except Exception:
                     continue
@@ -292,6 +347,8 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
             LOGGER.debug("Error during handshake on %s: %s", host, exc)
             continue
 
+    if thai_fallback is not None:
+        return thai_fallback if return_odds else thai_fallback[0]
     return (None, {}) if return_odds else None
 
 
@@ -320,15 +377,19 @@ def fetch_finished_data_raw() -> Tuple[Optional[str], Dict[str, Dict[str, str]]]
         "/gf/data/finish/bf_en-idn.js",
         "/gf/data/finish/bf_en-idn1.js",
     )
+    thai_fallback: Optional[Tuple[str, Dict[str, Dict[str, str]]]] = None
+    thai_fallback_count = 10**9
     for host in NOWGOAL_BASE_HOSTS:
         results_url = f"{host}{NOWGOAL_RESULTS_PATH}"
         try:
+            _set_english_cookie(session, host)
             page_resp = session.get(results_url, timeout=8, verify=False)
             if page_resp.status_code != 200:
                 continue
 
             parsed_results = urlparse(page_resp.url)
             effective_host = f"{parsed_results.scheme}://{parsed_results.netloc}" if parsed_results.netloc else host.rstrip("/")
+            _set_english_cookie(session, effective_host)
 
             headers = {
                 "Accept": "*/*",
@@ -373,10 +434,17 @@ def fetch_finished_data_raw() -> Tuple[Optional[str], Dict[str, Dict[str, str]]]
                                 current["goal_line"] = market["goal_line"]
                     except Exception as exc:
                         LOGGER.debug("Error fetching finish goal%s.xml on %s: %s", cid, effective_host, exc)
-                return "\n".join(combined_texts), odds
+                text_result = "\n".join(combined_texts)
+                if _has_thai_script(text_result):
+                    thai_count = len(_THAI_SCRIPT_RE.findall(text_result))
+                    if thai_fallback is None or thai_count < thai_fallback_count:
+                        thai_fallback = (text_result, odds)
+                        thai_fallback_count = thai_count
+                    continue
+                return text_result, odds
         except Exception as exc:
             LOGGER.debug("Error during results handshake on %s: %s", host, exc)
-    return None, {}
+    return thai_fallback if thai_fallback is not None else (None, {})
 
 
 def parse_matches_from_bf_content(
@@ -430,10 +498,16 @@ def parse_matches_from_bf_content(
         home_team = _clean_team_name(row[4] if len(row) > 4 else None, "Local")
         away_team = _clean_team_name(row[5] if len(row) > 5 else None, "Visitante")
 
-        if REGIONAL:
-            home_team = teams.get(str(row[2]), home_team)
-            away_team = teams.get(str(row[3]), away_team)
-            league_name = leagues.get(league_id, league_name)
+        if REGIONAL and any(_has_thai_script(val) for val in (home_team, away_team, league_name)):
+            if _has_thai_script(home_team):
+                translated_home = teams.get(str(row[2]))
+                home_team = translated_home if (translated_home and not _has_thai_script(translated_home)) else _normalize_thai_markers(home_team)
+            if _has_thai_script(away_team):
+                translated_away = teams.get(str(row[3]))
+                away_team = translated_away if (translated_away and not _has_thai_script(translated_away)) else _normalize_thai_markers(away_team)
+            if _has_thai_script(league_name):
+                translated_league = leagues.get(league_id)
+                league_name = translated_league if (translated_league and not _has_thai_script(translated_league)) else _normalize_thai_markers(league_name)
 
         try:
             status_val = int(row[8]) if len(row) > 8 and row[8] is not None else 0
@@ -795,6 +869,116 @@ def fetch_finished_matches_with_playwright() -> List[Dict[str, Any]]:
         return []
 
 
+def _fetch_english_names_from_live_life(finished: bool = False) -> Tuple[Dict[str, Dict[str, str]], Dict[str, str]]:
+    """Doble validación: obtiene nombres oficiales en inglés desde live.nowgoal.life."""
+    by_match: Dict[str, Dict[str, str]] = {}
+    leagues_map: Dict[str, str] = {}
+    endpoints = (
+        ("/gf/data/finish/bf_en-idn.js", "/gf/data/finish/bf_en-idn1.js")
+        if finished
+        else ("/gf/data/bf_en-idn.js", "/gf/data/bf_en-idn1.js")
+    )
+    try:
+        session = get_requests_session()
+        _set_english_cookie(session, VALIDATION_ENGLISH_HOST)
+        referer_path = NOWGOAL_RESULTS_PATH if finished else "/"
+        session.get(f"{VALIDATION_ENGLISH_HOST}{referer_path}", timeout=6, verify=False)
+        headers = {
+            "Accept": "*/*",
+            "Referer": f"{VALIDATION_ENGLISH_HOST}{referer_path}",
+            "Sec-Fetch-Dest": "script",
+            "Sec-Fetch-Mode": "no-cors",
+            "Sec-Fetch-Site": "same-origin",
+        }
+        chunks: List[str] = []
+        for ep in endpoints:
+            try:
+                resp = session.get(
+                    f"{VALIDATION_ENGLISH_HOST}{ep}",
+                    params={"_": int(time.time() * 1000)},
+                    timeout=6,
+                    verify=False,
+                    headers=headers,
+                )
+                if resp.status_code == 200 and ("A[" in resp.text or "var A" in resp.text):
+                    chunks.append(resp.text)
+            except Exception:
+                continue
+        if not chunks:
+            return by_match, leagues_map
+        content = "\n".join(chunks)
+        leagues_id_map: Dict[str, str] = {}
+        for m in re.finditer(r"B\[(\d+)\]=\[(.*?)\];", content):
+            b_idx = str(m.group(1))
+            row = _sanitize_js_row(m.group(2))
+            if row and len(row) >= 2:
+                lid = str(row[0])
+                lname = str((row[2] if len(row) > 2 and row[2] else row[1]) or "").strip()
+                if lname and not _has_thai_script(lname):
+                    leagues_map[b_idx] = lname
+                    leagues_map[lid] = lname
+                    leagues_id_map[b_idx] = lid
+        for m in re.finditer(r"A\[\d+\]=\[(.*?)\];", content):
+            row = _sanitize_js_row(m.group(1))
+            if not row or len(row) < 6:
+                continue
+            mid = str(row[0]).strip()
+            if not mid:
+                continue
+            raw_lid = str(row[1]) if len(row) > 1 and row[1] is not None else ""
+            league_id = leagues_id_map.get(raw_lid, raw_lid)
+            lname = leagues_map.get(raw_lid) or leagues_map.get(league_id) or ""
+            ht = _clean_team_name(row[4] if len(row) > 4 else None, "")
+            at = _clean_team_name(row[5] if len(row) > 5 else None, "")
+            entry: Dict[str, str] = {}
+            if ht and not _has_thai_script(ht):
+                entry["home_team"] = ht
+            if at and not _has_thai_script(at):
+                entry["away_team"] = at
+            if lname and not _has_thai_script(lname):
+                entry["league"] = lname
+            if entry:
+                by_match[mid] = entry
+    except Exception as exc:
+        LOGGER.debug("Error en doble validación con %s: %s", VALIDATION_ENGLISH_HOST, exc)
+    return by_match, leagues_map
+
+
+def _validate_match_names_with_live_life(matches: List[Dict[str, Any]], finished: bool = False) -> List[Dict[str, Any]]:
+    """Si algún partido quedó con texto en tailandés, lo repara usando live.nowgoal.life."""
+    if not matches:
+        return matches
+    needs_validation = any(
+        _has_thai_script(m.get("home_team"))
+        or _has_thai_script(m.get("away_team"))
+        or _has_thai_script(m.get("league"))
+        or (m.get("league") in (None, "", "Unknown League"))
+        for m in matches
+    )
+    if not needs_validation:
+        return matches
+
+    by_match, leagues_map = _fetch_english_names_from_live_life(finished=finished)
+    if not by_match and not leagues_map:
+        return matches
+
+    for m in matches:
+        mid = str(m.get("match_id") or m.get("id") or "").strip()
+        ref = by_match.get(mid) or {}
+        if (_has_thai_script(m.get("home_team")) or not m.get("home_team")) and ref.get("home_team"):
+            m["home_team"] = ref["home_team"]
+            m["home_name"] = ref["home_team"]
+        if (_has_thai_script(m.get("away_team")) or not m.get("away_team")) and ref.get("away_team"):
+            m["away_team"] = ref["away_team"]
+            m["away_name"] = ref["away_team"]
+        lid = str(m.get("league_id") or "").strip()
+        clean_league = ref.get("league") or (leagues_map.get(lid) if lid else None)
+        if (_has_thai_script(m.get("league")) or m.get("league") in (None, "", "Unknown League")) and clean_league:
+            m["league"] = clean_league
+            m["league_name"] = clean_league
+    return matches
+
+
 def fetch_main_page_matches_direct(
     status_filter: str = "upcoming",
     limit: Optional[int] = None,
@@ -846,6 +1030,8 @@ def fetch_main_page_matches_direct(
                 matches = [m for m in matches if abs(float(m.get("goal_line", 999)) - target_ou) < 0.05]
             except Exception:
                 pass
+
+    matches = _validate_match_names_with_live_life(matches, finished=(status_filter == "finished"))
 
     if offset > 0:
         matches = matches[offset:]

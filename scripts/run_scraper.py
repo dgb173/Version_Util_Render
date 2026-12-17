@@ -13,10 +13,11 @@ from scraping_logic import get_main_page_matches_async, get_main_page_finished_m
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / 'src'))
 from modules import data_manager, sql_store  # noqa: E402
+from modules.youth_filter import is_unbettable_youth_match  # noqa: E402
 
 # Patrones de equipos juveniles a excluir
 EXCLUDE_PATTERNS = [
-    r'\bu19\b', r'sub-19', r'sub 19', r'under 19',
+    r'\bu19\b', r'sub-19', r'sub 19', r'under 19', r'ยู\s*1[5-9]',
 ]
 
 # Ligas juveniles que SÍ queremos ver (excepciones)
@@ -90,18 +91,23 @@ def cleanup_precacheo_stale(tag):
 
 
 def is_youth_match(match):
-    """Verifica si el partido es de equipos juveniles (excepto ligas permitidas)"""
-    home = (match.get('home_team') or match.get('home') or match.get('home_name') or '').lower()
-    away = (match.get('away_team') or match.get('away') or match.get('away_name') or '').lower()
-    league = (match.get('league') or match.get('liga') or '').lower()
-    
+    """Verifica si el partido es de equipos juveniles (excepto ligas permitidas)."""
+    if not isinstance(match, dict):
+        return False
+    league = (match.get('league') or match.get('league_name') or match.get('liga') or '').lower()
+
     # Si la liga está en las permitidas, NO filtrar
     for allowed in ALLOWED_YOUTH_LEAGUES:
         if allowed in league:
             return False
-    
+
+    if is_unbettable_youth_match(match):
+        return True
+
+    home = (match.get('home_team') or match.get('home') or match.get('home_name') or '').lower()
+    away = (match.get('away_team') or match.get('away') or match.get('away_name') or '').lower()
     text_to_check = f"{home} {away} {league}"
-    
+
     for pattern in EXCLUDE_PATTERNS:
         if re.search(pattern, text_to_check, re.IGNORECASE):
             return True
@@ -247,9 +253,9 @@ async def main():
                 "porque NowGoal no devolvió próximos."
             )
         
-        # Filtrar y seleccionar 250 base + TODOS los de hándicap >= 1.0 / <= -1.0
+        # Filtrar juveniles (U19/U18 en inglés y tailandés) tanto en próximos como en finalizados
         print("Filtrando partidos de equipos juveniles y seleccionando cuotas AH objetivo...")
-        proximos = proximos  # No extraction cap; Render window is applied separately.
+        proximos = filter_youth_matches(proximos)
         finalizados = filter_youth_matches(finalizados)
         print(f"Después de filtrar: {len(proximos)} próximos y {len(finalizados)} finalizados.")
         if os.getenv('GITHUB_ACTIONS'):
