@@ -1,4 +1,4 @@
-"""Replay validated cache merges against fresh main; never force push."""
+"""Reproduce fusiones de caché validadas sobre main reciente; nunca hace force push."""
 import argparse
 import os
 from pathlib import Path
@@ -18,7 +18,7 @@ def main():
     parser.add_argument('--kind', choices=['upcoming', 'finished', 'list'], required=True)
     args = parser.parse_args()
     if not os.getenv('GITHUB_ACTIONS'):
-        raise RuntimeError('Publisher runs only in a disposable GitHub runner')
+        raise RuntimeError('El publicador solo se ejecuta en un runner desechable de GitHub')
     repo = os.environ['GITHUB_REPOSITORY']
     subprocess.run(['gh', 'auth', 'setup-git'], check=True)
     for attempt in range(3):
@@ -37,16 +37,17 @@ def main():
             git('add', '--', *paths, cwd=target)
             diff = git('diff', '--cached', '--quiet', cwd=target, check=False)
             if diff.returncode == 0:
-                print('No changes to publish')
+                print('No hay cambios nuevos que publicar')
                 return 0
             if diff.returncode != 1:
-                raise RuntimeError('Could not inspect staged data')
-            git('commit', '-m', f'chore: validated {args.kind} cache ({os.environ.get("GITHUB_RUN_ID")})', cwd=target)
+                raise RuntimeError('No se pudieron inspeccionar los cambios preparados en Git')
+            kind_es = {'upcoming': 'proximos', 'finished': 'terminados', 'list': 'lista'}.get(args.kind, args.kind)
+            git('commit', '-m', f'chore: cache validada de {kind_es} ({os.environ.get("GITHUB_RUN_ID")})', cwd=target)
             if git('push', 'origin', 'HEAD:main', cwd=target, check=False).returncode == 0:
-                print('Cache published successfully')
+                print('Caché publicada correctamente')
                 return 0
         time.sleep(2 ** attempt)
-    raise RuntimeError('Publication failed after three fresh merges')
+    raise RuntimeError('Falló la publicación tras tres intentos limpios')
 
 
 if __name__ == '__main__':

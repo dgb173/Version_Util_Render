@@ -130,7 +130,7 @@ jobs:
               exit 0
             fi
 
-            git -C "$publish_dir" commit -m "chore: cloud refresh precacheo ${stamp}"
+            git -C "$publish_dir" commit -m "chore: actualizar precacheo cloud ${stamp}"
             if git -C "$publish_dir" push origin HEAD:main; then
               git worktree remove --force "$publish_dir"
               echo "published=true" >> "$GITHUB_OUTPUT"

@@ -73,7 +73,7 @@ def _set_english_cookie_of(session, host_or_url: str) -> None:
     from urllib.parse import urlparse
     raw = str(host_or_url).strip()
     hostname = urlparse(raw if "://" in raw else f"https://{raw}").hostname
-    if not hostname or "thscore" in hostname:
+    if not hostname:
         return
     targets = [hostname]
     parts = hostname.split(".")
@@ -1309,7 +1309,6 @@ def get_match_progression_stats_data(match_id: str):
         "https://live.nowgoal.life",
         "https://www.nowgoal.net",
         "https://live14.goaloo28.com",
-        "https://www.thscore5.com",
     ]
     for host in dict.fromkeys(h.rstrip("/") for h in hosts if h):
         frame = _get_match_progression_stats_from_source(match_id, host)
@@ -1455,7 +1454,6 @@ def get_h2h_details_for_original_logic_of(key_match_id, rival_a_id, rival_b_id, 
         "https://live.nowgoal.life",
         "https://www.nowgoal.net",
         "https://live14.goaloo28.com",
-        *(["https://www.thscore5.com"] if REGIONAL else []),
     ]))
     session = get_requests_session_of()
     soup = None
@@ -2197,9 +2195,12 @@ def fetch_odds_with_playwright(match_id: str):
                 page = None
                 try:
                     context = browser.new_context(
+                        locale="en-US",
                         user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                         viewport={'width': 1920, 'height': 1080},
+                        extra_http_headers={"Accept-Language": "en-US,en;q=0.9"},
                     )
+                    context.add_cookies([{"name": "localUICulture", "value": "1", "url": BASE_URL_OF}])
                     page = context.new_page()
 
                     # Eliminar señales de webdriver
@@ -2670,12 +2671,11 @@ def _load_main_match_soup(main_match_id: str):
         BASE_URL_OF.rstrip("/"),
         "https://www.nowgoal2.top",
         "https://nowgoal2.top",
-        *(["https://www.thscore5.com"] if REGIONAL else []),
     ]))
     session = get_requests_session_of()
     last_error = None
     cloudflare_hosts = 0
-    thai_fallback_soup = None
+    saw_thai_response = False
     for host in candidate_hosts:
         main_page_url = f"{host}/match/h2h-{main_match_id}"
         try:
@@ -2686,8 +2686,7 @@ def _load_main_match_soup(main_match_id: str):
             if soup.find("table", id="table_v1") or soup.find("table", id="table_v2"):
                 if not _soup_has_thai_match_info_of(soup):
                     return soup
-                if thai_fallback_soup is None:
-                    thai_fallback_soup = soup
+                saw_thai_response = True
                 logging.warning("NowGoal H2H %s en %s contiene tailandés; probando siguiente espejo en inglés.", main_match_id, host)
                 continue
             last_error = ValueError(f"Tablas de historial ausentes en {host}")
@@ -2709,15 +2708,21 @@ def _load_main_match_soup(main_match_id: str):
                 )
                 continue
             logging.warning("NowGoal H2H falló en %s para %s: %s", host, main_match_id, exc)
-    if thai_fallback_soup is not None:
-        return thai_fallback_soup
     cloudflare_blocked = cloudflare_hosts == len(candidate_hosts)
     if sync_playwright is not None and not cloudflare_blocked:
         try:
             with _playwright_semaphore:
                 with sync_playwright() as playwright:
                     browser = playwright.chromium.launch(headless=True)
-                    page = browser.new_page(locale="en-US")
+                    context = browser.new_context(
+                        locale="en-US",
+                        extra_http_headers={"Accept-Language": REQUEST_HEADERS["Accept-Language"]},
+                    )
+                    context.add_cookies([
+                        {"name": "localUICulture", "value": "1", "url": h}
+                        for h in candidate_hosts
+                    ])
+                    page = context.new_page()
                     try:
                         for host in candidate_hosts:
                             response = None
@@ -2750,8 +2755,7 @@ def _load_main_match_soup(main_match_id: str):
                                 if soup.find("table", id="table_v1") or soup.find("table", id="table_v2"):
                                     if not _soup_has_thai_match_info_of(soup):
                                         return soup
-                                    if thai_fallback_soup is None:
-                                        thai_fallback_soup = soup
+                                    saw_thai_response = True
                             except Exception as exc:
                                 last_error = exc
                                 try:
@@ -2769,12 +2773,13 @@ def _load_main_match_soup(main_match_id: str):
                                     body_preview,
                                 )
                     finally:
+                        context.close()
                         browser.close()
         except Exception as exc:
             last_error = exc
             logging.warning("No se pudo iniciar navegador para H2H %s: %s", main_match_id, exc)
-    if thai_fallback_soup is not None:
-        return thai_fallback_soup
+    if saw_thai_response:
+        raise RuntimeError(f"NowGoal devolvió texto en tailandés para el partido {main_match_id} en todos los espejos")
     if last_error:
         raise last_error
     raise RuntimeError(f"No se pudo cargar el H2H {main_match_id} desde ningún dominio disponible")

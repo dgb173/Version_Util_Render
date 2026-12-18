@@ -1,8 +1,8 @@
-"""One snapshot, disjoint workers, validated merge, bounded Render windows.
+"""Una sola instantánea, workers disjuntos, fusión validada y ventanas acotadas para Render.
 
-The archive is lossless and is never capped by the UI limits. Workers only write
-artifacts; the publisher alone changes repository data. No Flask/SQL bootstrap is
-needed for orchestration, merging, or rendering the current windows.
+El archivo histórico es sin pérdida y nunca se recorta por los límites de la interfaz.
+Los workers solo escriben artefactos; únicamente el publicador modifica los datos del
+repositorio. No hace falta arrancar Flask ni SQL para orquestar, fusionar o publicar.
 """
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'src'))
 from modules.match_clock import record_instant, schedule_fields, sync_schedule
 from modules.data_manager import get_bucket_name
+from modules.thai_guard import match_has_thai_any, sanitize_primary_names_from_source
+from modules.youth_filter import is_unbettable_youth_match
 from scripts.export_explorer_recent import compact_for_archive
 UTC = dt.timezone.utc
 SPAIN = ZoneInfo('Europe/Madrid')
@@ -48,7 +50,7 @@ def write_json(path, payload):
 def mid(row):
     value = str(row.get('match_id') or row.get('id') or '').strip()
     if not re.fullmatch(r'\d+', value):
-        raise ValueError('Invalid match ID')
+        raise ValueError('ID de partido inválido')
     return value
 
 
@@ -105,6 +107,8 @@ def quality_error(row, kind):
     for field in ('home_name', 'away_name'):
         if str(row.get(field) or '').strip().lower() in ('', 'n/a', 'local', 'visitante', 'unknown'):
             return 'missing_team_identity'
+    if match_has_thai_any(row):
+        return 'thai_text_detected'
     if int(row.get('history_data_version') or 0) < 3:
         return 'old_history_schema'
     # Missing H2H/indirect matches can be legitimate. Require the sections to
@@ -166,10 +170,12 @@ def prepare(args):
         handicap_filter=None if args.handicap == 'all' else args.handicap,
         goal_line_filter=None if args.ou == 'all' else args.ou)
     if not rows:
-        raise RuntimeError('The source returned no matches. Existing data will not be replaced.')
+        raise RuntimeError('La fuente no devolvió partidos. No se reemplazarán los datos existentes.')
     now = dt.datetime.now(UTC)
     unique = {}
     for row in rows:
+        if is_unbettable_youth_match(row):
+            continue
         row = sync_schedule(row, row)
         date = scheduled(row)
         if not date:
@@ -181,7 +187,7 @@ def prepare(args):
         row['source_verified'] = True
         unique[mid(row)] = row
     if not unique:
-        raise RuntimeError('No valid dated matches in source')
+        raise RuntimeError('No hay partidos válidos con fecha en la fuente.')
     jobs = []
     if args.kind != 'list':
         for match_id, source in unique.items():
@@ -204,7 +210,7 @@ def prepare(args):
         write_json(output / f'jobs_{index}.json', jobs[index::args.shards])
     write_json(output / 'manifest.json', {'kind': args.kind, 'shards': args.shards,
         'jobs': len(jobs), 'ids': [mid(row) for row in jobs], 'available': len(unique)})
-    print(f'Prepared {len(jobs)} jobs / {len(unique)} available across {args.shards} bots', flush=True)
+    print(f'Preparados {len(jobs)} trabajos / {len(unique)} disponibles repartidos en {args.shards} bots', flush=True)
 
 
 def analyze(source, kind, attempts=2):
@@ -235,6 +241,7 @@ def analyze(source, kind, attempts=2):
                     elif numeric(source.get(source_key)):
                         odds[key] = row[source_key] = source[source_key]
                         odds['odds_stage'] = 'unverified'
+            sanitize_primary_names_from_source(row, source)
             error = quality_error(row, kind)
             if not error:
                 row['cloud_cache_version'] = VERSION
@@ -252,7 +259,7 @@ def analyze(source, kind, attempts=2):
 def worker(args):
     jobs = read_json(args.input)
     if not isinstance(jobs, list):
-        raise ValueError('Worker input must be a list')
+        raise ValueError('La entrada del worker debe ser una lista')
     result = {'kind': args.kind, 'shard': args.shard, 'rows': [], 'failures': [], 'attempted': len(jobs)}
     write_json(args.output, result)
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
@@ -264,7 +271,7 @@ def worker(args):
             else:
                 result['failures'].append({'source': futures[future], 'error': error})
             write_json(args.output, result)
-            print(f"Bot {args.shard}: {len(result['rows'])} saved, {len(result['failures'])} failed / {len(jobs)}", flush=True)
+            print(f"Bot {args.shard}: {len(result['rows'])} guardados, {len(result['failures'])} fallidos / {len(jobs)}", flush=True)
     # Artifacts retain successes even on a partial failure; publisher reports it.
     return 1 if result['failures'] else 0
 
@@ -355,22 +362,22 @@ def merge(args):
     prepared = Path(args.prepared)
     manifest = read_json(prepared / 'manifest.json')
     if manifest['kind'] != args.kind:
-        raise ValueError('Manifest kind mismatch')
+        raise ValueError('El tipo del manifiesto no coincide')
     all_rows, failures, seen = [], [], set()
     if args.kind != 'list':
         for index in range(manifest['shards']):
             matches = list(Path(args.results).rglob(f'result_{index}.json'))
             if len(matches) != 1:
-                raise ValueError(f'Missing or duplicate artifact for bot {index}')
+                raise ValueError(f'Falta o está duplicado el artefacto del bot {index}')
             payload = read_json(matches[0])
             expected = {mid(row) for row in read_json(prepared / f'jobs_{index}.json')}
             actual = [mid(row) for row in payload['rows']] + [mid(f['source']) for f in payload['failures']]
             if payload['kind'] != args.kind or payload['shard'] != index or set(actual) != expected or len(actual) != len(expected):
-                raise ValueError(f'Incomplete or mismatched artifact for bot {index}')
+                raise ValueError(f'Artefacto incompleto o incoherente para el bot {index}')
             for row in payload['rows']:
                 error = quality_error(row, args.kind)
                 if error or mid(row) in seen:
-                    raise ValueError(f'Invalid/duplicate result {mid(row)}: {error}')
+                    raise ValueError(f'Resultado inválido o duplicado {mid(row)}: {error}')
                 seen.add(mid(row))
                 all_rows.append(row)
             failures.extend(payload['failures'])
@@ -405,8 +412,9 @@ def merge(args):
     print(json.dumps(status), flush=True)
     summary = os.getenv('GITHUB_STEP_SUMMARY')
     if summary:
+        kind_es = {'upcoming': 'próximos', 'finished': 'terminados', 'list': 'lista'}.get(args.kind, args.kind)
         with open(summary, 'a', encoding='utf-8') as handle:
-            handle.write(f"\n### Cache {args.kind}\n\n{len(all_rows)} guardados; {len(failures)} fallidos pendientes de reintento.\n\nRender: {counts['upcoming']} próximos / {counts['pending']} pendientes.\n")
+            handle.write(f"\n### Caché de {kind_es}\n\n{len(all_rows)} guardados; {len(failures)} fallidos pendientes de reintento.\n\nRender: {counts['upcoming']} próximos / {counts['pending']} pendientes.\n")
     return 0
 
 
@@ -428,7 +436,7 @@ def main():
     parser.add_argument('--ou', default='all')
     args = parser.parse_args()
     if not 1 <= args.shards <= 10 or not 1 <= args.workers <= 6 or args.max_jobs < 0:
-        parser.error('Invalid worker/shard/job limit')
+        parser.error('Límite inválido de workers, bloques o trabajos')
     if args.command == 'window':
         print(build_windows(args.root))
         return 0

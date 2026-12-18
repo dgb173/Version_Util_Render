@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Sync the validated finished-cache artifacts to the Explorer database."""
+"""Sincroniza los artefactos validados de terminados con la base de datos del Explorador."""
 from __future__ import annotations
 
 import argparse
@@ -15,10 +15,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 def collect_rows(results_dir: Path) -> list[dict]:
     from cloud_cache_pipeline import mid, quality_error
+    from modules.thai_guard import match_has_thai_any
 
     paths = sorted(Path(results_dir).rglob("result_*.json"))
     if not paths:
-        raise RuntimeError("No finished-cache result artifacts were found")
+        raise RuntimeError("No se encontraron artefactos de resultados de terminados")
 
     manifest_path = ROOT / "prepared" / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else None
@@ -26,14 +27,14 @@ def collect_rows(results_dir: Path) -> list[dict]:
         expected_shards = set(range(int(manifest["shards"])))
         found_shards = {int(path.stem.split("_")[-1]) for path in paths}
         if found_shards != expected_shards or len(paths) != len(expected_shards):
-            raise RuntimeError("Incomplete or duplicate finished-cache artifacts")
+            raise RuntimeError("Artefactos de terminados incompletos o duplicados")
 
     rows: list[dict] = []
     seen: set[str] = set()
     for path in paths:
         payload = json.loads(path.read_text(encoding="utf-8"))
         if payload.get("kind") != "finished":
-            raise ValueError(f"Unexpected cache kind in {path}")
+            raise ValueError(f"Tipo de caché inesperado en {path}")
         if manifest:
             shard = int(payload.get("shard", -1))
             expected = {
@@ -44,14 +45,16 @@ def collect_rows(results_dir: Path) -> list[dict]:
             actual = [mid(row) for row in payload.get("rows") or []]
             actual += [mid(item["source"]) for item in payload.get("failures") or []]
             if shard not in expected_shards or set(actual) != expected or len(actual) != len(expected):
-                raise RuntimeError(f"Incomplete finished-cache artifact: {path}")
+                raise RuntimeError(f"Artefacto de terminados incompleto: {path}")
         for row in payload.get("rows") or []:
             match_id = mid(row)
+            if match_has_thai_any(row):
+                raise ValueError(f"Resultado terminado con texto en tailandés {match_id}")
             error = quality_error(row, "finished")
             if error:
-                raise ValueError(f"Invalid finished result {match_id}: {error}")
+                raise ValueError(f"Resultado terminado inválido {match_id}: {error}")
             if match_id in seen:
-                raise ValueError(f"Duplicate finished result {match_id}")
+                raise ValueError(f"Resultado terminado duplicado {match_id}")
             seen.add(match_id)
             rows.append(row)
     return rows
@@ -109,7 +112,7 @@ def main() -> int:
 
     rows = collect_rows(args.results)
     if not rows:
-        print("No new finished matches to sync")
+        print("No hay partidos terminados nuevos para sincronizar")
         return 0
 
     try:
@@ -125,7 +128,7 @@ def main() -> int:
             with open(summary, "a", encoding="utf-8") as handle:
                 handle.write(f"\n### Error al sincronizar terminados con Turso\n\n{detail}\n")
         raise
-    print(f"Synced {synced} finished matches to Turso")
+    print(f"Sincronizados {synced} partidos terminados con Turso")
     return 0
 
 

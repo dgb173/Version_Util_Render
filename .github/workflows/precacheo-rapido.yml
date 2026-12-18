@@ -84,7 +84,7 @@ jobs:
           retention-days: 1
 
   analizar:
-    name: Shard ${{ matrix.shard }}/8
+    name: Bloque ${{ matrix.shard }}/8
     needs: preparar
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -172,6 +172,6 @@ jobs:
             exit 0
           fi
           stamp="$(TZ=Europe/Madrid date '+%Y-%m-%d %H:%M %Z')"
-          git commit -m "chore: fast sharded precache completed ${stamp}"
+          git commit -m "chore: precacheo rapido en bloques completado ${stamp}"
           git pull --rebase origin main
           git push origin HEAD:main

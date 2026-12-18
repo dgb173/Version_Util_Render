@@ -1,5 +1,5 @@
 import urllib.request as u,http.cookiejar,re
-for h in ['https://www.goaloo.com','https://www.goaloo28.com','https://www.thscore5.com','https://www.futebolscore.com']:
+for h in ['https://www.goaloo.com','https://www.goaloo28.com','https://live.nowgoal.life','https://www.futebolscore.com']:
  o=u.build_opener(u.HTTPCookieProcessor(http.cookiejar.CookieJar()))
  def get(p):
   with o.open(u.Request(h+p,headers={'User-Agent':'Mozilla/5.0','Referer':h+'/'}),timeout=10) as r:return r.read().decode('utf8','replace')

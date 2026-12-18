@@ -14,7 +14,7 @@ on:
         default: all
         type: string
       workers_per_bot:
-        description: Workers por bot (1-6)
+        description: Procesos por bot (1-6)
         required: false
         default: '3'
         type: string

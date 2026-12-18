@@ -44,7 +44,7 @@ NOWGOAL_BASE_HOSTS = [
     "https://live1.goaloo28.com",
     "https://www.nowgoal2.top",
     "https://nowgoal2.top",
-] + (["https://www.thscore5.com"] if REGIONAL else [])
+]
 VALIDATION_ENGLISH_HOST = "https://live.nowgoal.life"
 NOWGOAL_RESULTS_PATH = "/football/results"
 
@@ -73,7 +73,7 @@ def _set_english_cookie(session: requests.Session, host_or_url: str) -> None:
         return
     raw = str(host_or_url).strip()
     hostname = urlparse(raw if "://" in raw else f"https://{raw}").hostname
-    if not hostname or "thscore" in hostname:
+    if not hostname:
         return
     targets = [hostname]
     parts = hostname.split(".")
@@ -252,9 +252,6 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
 
     from urllib.parse import urlparse
 
-    thai_fallback: Optional[Tuple[str, Dict[str, Dict[str, str]]]] = None
-    thai_fallback_count = 10**9
-
     for host in NOWGOAL_BASE_HOSTS:
         try:
             _set_english_cookie(session, host)
@@ -275,7 +272,7 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
             })
 
             combined = []
-            for ep in (["/gf/data/bf_th_nt.js"] if effective_host == "https://www.thscore5.com" else endpoints):
+            for ep in endpoints:
                 url = f"{effective_host}{ep}"
                 try:
                     resp = session.get(
@@ -316,10 +313,7 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
 
                 text_result = "\n".join(combined)
                 if _has_thai_script(text_result):
-                    thai_count = len(_THAI_SCRIPT_RE.findall(text_result))
-                    if thai_fallback is None or thai_count < thai_fallback_count:
-                        thai_fallback = (text_result, odds)
-                        thai_fallback_count = thai_count
+                    LOGGER.warning("Se descarta feed bf_en-idn en tailandés de %s; probando siguiente host en inglés.", effective_host)
                     continue
                 return (text_result, odds) if return_odds else text_result
 
@@ -335,10 +329,7 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
                     )
                     if resp.status_code == 200 and ("A[" in resp.text or "var A" in resp.text):
                         if _has_thai_script(resp.text):
-                            thai_count = len(_THAI_SCRIPT_RE.findall(resp.text))
-                            if thai_fallback is None or thai_count < thai_fallback_count:
-                                thai_fallback = (resp.text, {})
-                                thai_fallback_count = thai_count
+                            LOGGER.warning("Se descarta fallback %s en tailandés de %s.", ep, effective_host)
                             continue
                         return (resp.text, {}) if return_odds else resp.text
                 except Exception:
@@ -347,8 +338,7 @@ def fetch_bf_data_raw(return_odds: bool = False) -> Any:
             LOGGER.debug("Error during handshake on %s: %s", host, exc)
             continue
 
-    if thai_fallback is not None:
-        return thai_fallback if return_odds else thai_fallback[0]
+    LOGGER.warning("Ningún host de NowGoal devolvió un feed principal limpio en inglés.")
     return (None, {}) if return_odds else None
 
 
@@ -377,8 +367,6 @@ def fetch_finished_data_raw() -> Tuple[Optional[str], Dict[str, Dict[str, str]]]
         "/gf/data/finish/bf_en-idn.js",
         "/gf/data/finish/bf_en-idn1.js",
     )
-    thai_fallback: Optional[Tuple[str, Dict[str, Dict[str, str]]]] = None
-    thai_fallback_count = 10**9
     for host in NOWGOAL_BASE_HOSTS:
         results_url = f"{host}{NOWGOAL_RESULTS_PATH}"
         try:
@@ -399,7 +387,7 @@ def fetch_finished_data_raw() -> Tuple[Optional[str], Dict[str, Dict[str, str]]]
                 "Sec-Fetch-Site": "same-origin",
             }
             combined_texts = []
-            for endpoint in (["/gf/data/finish/bf_th.js"] if effective_host == "https://www.thscore5.com" else bf_endpoints):
+            for endpoint in bf_endpoints:
                 try:
                     bf_resp = session.get(
                         f"{effective_host}{endpoint}",
@@ -436,15 +424,13 @@ def fetch_finished_data_raw() -> Tuple[Optional[str], Dict[str, Dict[str, str]]]
                         LOGGER.debug("Error fetching finish goal%s.xml on %s: %s", cid, effective_host, exc)
                 text_result = "\n".join(combined_texts)
                 if _has_thai_script(text_result):
-                    thai_count = len(_THAI_SCRIPT_RE.findall(text_result))
-                    if thai_fallback is None or thai_count < thai_fallback_count:
-                        thai_fallback = (text_result, odds)
-                        thai_fallback_count = thai_count
+                    LOGGER.warning("Se descarta feed finish/bf_en-idn en tailandés de %s; probando siguiente host en inglés.", effective_host)
                     continue
                 return text_result, odds
         except Exception as exc:
             LOGGER.debug("Error during results handshake on %s: %s", host, exc)
-    return thai_fallback if thai_fallback is not None else (None, {})
+    LOGGER.warning("Ningún host de NowGoal devolvió un feed de terminados limpio en inglés.")
+    return None, {}
 
 
 def parse_matches_from_bf_content(
@@ -643,7 +629,15 @@ def fetch_matches_with_playwright(status_filter: str = "all") -> List[Dict[str, 
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
+            context = browser.new_context(
+                locale="en-US",
+                extra_http_headers={"Accept-Language": "en-US,en;q=0.9"},
+            )
+            context.add_cookies([
+                {"name": "localUICulture", "value": "1", "url": h}
+                for h in NOWGOAL_BASE_HOSTS
+            ])
+            page = context.new_page()
             raw_data = {}
             try:
                 for base_host in NOWGOAL_BASE_HOSTS:
@@ -651,7 +645,7 @@ def fetch_matches_with_playwright(status_filter: str = "all") -> List[Dict[str, 
                         page.goto(f"{base_host}/", wait_until="domcontentloaded", timeout=25000)
                         page.wait_for_timeout(4000)
 
-                        raw_data = page.evaluate("""() => {
+                        candidate_data = page.evaluate("""() => {
                             const matches = [];
                             const leagues = {};
                             if (typeof B !== 'undefined' && Array.isArray(B)) {
@@ -682,12 +676,22 @@ def fetch_matches_with_playwright(status_filter: str = "all") -> List[Dict[str, 
                             }
                             return { matches, leagues, odds };
                         }""")
-                        if raw_data.get("matches"):
+                        if candidate_data.get("matches"):
+                            sample_text = " ".join(
+                                str(item)
+                                for row in candidate_data["matches"][:25]
+                                for item in (row[4] if len(row) > 4 else "", row[5] if len(row) > 5 else "")
+                            ) + " " + " ".join(str(v) for v in list(candidate_data.get("leagues", {}).values())[:25])
+                            if _has_thai_script(sample_text):
+                                LOGGER.warning("Playwright en %s devolvió nombres en tailandés; probando siguiente host.", base_host)
+                                continue
+                            raw_data = candidate_data
                             break
                     except Exception as nav_err:
                         LOGGER.warning("Fallo en Playwright para %s: %s", base_host, nav_err)
                         continue
             finally:
+                context.close()
                 browser.close()
 
         raw_matches = raw_data.get("matches", [])
@@ -797,7 +801,15 @@ def fetch_finished_matches_with_playwright() -> List[Dict[str, Any]]:
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
-            page = browser.new_page()
+            context = browser.new_context(
+                locale="en-US",
+                extra_http_headers={"Accept-Language": "en-US,en;q=0.9"},
+            )
+            context.add_cookies([
+                {"name": "localUICulture", "value": "1", "url": h}
+                for h in NOWGOAL_BASE_HOSTS
+            ])
+            page = context.new_page()
             rows = []
             try:
                 for base_host in NOWGOAL_BASE_HOSTS:
@@ -808,7 +820,7 @@ def fetch_finished_matches_with_playwright() -> List[Dict[str, Any]]:
                             timeout=25000,
                         )
                         page.wait_for_selector('tr[id^="tr1_"]', timeout=15000)
-                        rows = page.evaluate(r"""() => Array.from(document.querySelectorAll('tr[id^="tr1_"]')).map(tr => {
+                        candidate_rows = page.evaluate(r"""() => Array.from(document.querySelectorAll('tr[id^="tr1_"]')).map(tr => {
                             const id = tr.id.replace('tr1_', '');
                             const odds = (tr.getAttribute('odds') || '').split(',');
                             const status = (tr.querySelector(`#time_${id}`)?.textContent || '').trim();
@@ -825,12 +837,21 @@ def fetch_finished_matches_with_playwright() -> List[Dict[str, Any]]:
                                 goal_line: odds.length > 10 ? odds[10] : ''
                             };
                         }).filter(row => row.id && /^(FT|AET|Pen)/i.test(row.status))""")
-                        if rows:
+                        if candidate_rows:
+                            sample_text = " ".join(
+                                f"{item.get('home_team', '')} {item.get('away_team', '')} {item.get('league', '')}"
+                                for item in candidate_rows[:25]
+                            )
+                            if _has_thai_script(sample_text):
+                                LOGGER.warning("Playwright resultados en %s devolvió tailandés; probando siguiente host.", base_host)
+                                continue
+                            rows = candidate_rows
                             break
                     except Exception as nav_err:
                         LOGGER.warning("Fallo en Playwright resultados para %s: %s", base_host, nav_err)
                         continue
             finally:
+                context.close()
                 browser.close()
 
         parsed = []

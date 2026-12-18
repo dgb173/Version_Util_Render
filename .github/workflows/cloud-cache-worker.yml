@@ -38,6 +38,7 @@ env:
   SCRAPE_MAX_CONCURRENCY: '3'
 jobs:
   prepare:
+    name: Preparar cola
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -67,6 +68,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   analyze:
+    name: Analizar bloque ${{ matrix.shard }}/8
     if: inputs.kind != 'list'
     needs: prepare
     runs-on: ubuntu-24.04
@@ -104,6 +106,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   publish:
+    name: Publicar resultados
     if: always() && needs.prepare.result == 'success' && !cancelled()
     needs: [prepare, analyze]
     runs-on: ubuntu-24.04
@@ -144,5 +147,5 @@ jobs:
       - name: Informar bloqueo de Turso sin perder los artefactos
         if: inputs.kind == 'finished' && steps.turso_sync.outcome == 'failure'
         run: |
-          echo 'Los análisis completos están en los artefactos cache-result-* de este run; Turso no recibió los datos.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Los análisis completos están en los artefactos cache-result-* de esta ejecución; Turso no recibió los datos.' >> "$GITHUB_STEP_SUMMARY"
           exit 1

@@ -78,7 +78,7 @@ def test_does_not_reuse_stats_for_another_historical_fixture():
 def test_merge_missing_shard_fails_before_mutating_data(tmp_path):
     prepared = tmp_path / 'prepared'
     cache.write_json(prepared / 'manifest.json', {'kind': 'upcoming', 'shards': 2})
-    with pytest.raises(ValueError, match='Missing'):
+    with pytest.raises(ValueError, match='Falta'):
         cache.merge(SimpleNamespace(root=tmp_path, prepared=prepared, results=tmp_path / 'results', kind='upcoming'))
     assert not (tmp_path / 'data').exists()
 
@@ -181,7 +181,7 @@ def test_collect_finished_rows_validates_and_deduplicates(tmp_path):
     cache.write_json(results / 'cache-result-2/result_2.json', {
         'kind': 'finished', 'rows': [row(2, final_score='1:0')]
     })
-    with pytest.raises(ValueError, match='Duplicate'):
+    with pytest.raises(ValueError, match='duplicado'):
         turso_sync.collect_rows(results)
 
 
@@ -190,7 +190,7 @@ def test_finished_sync_uses_bounded_remote_transactions(monkeypatch):
     monkeypatch.setenv('LIBSQL_URL', 'libsql://example.turso.io')
     monkeypatch.setenv('LIBSQL_AUTH_TOKEN', 'test-token')
     batches = []
-    monkeypatch.setattr(sql_store, 'upsert_matches', lambda entries: batches.append(list(entries)))
+    monkeypatch.setattr(sql_store, 'upsert_matches', lambda entries, **kwargs: batches.append(list(entries)))
     rows = [row(i, final_score='1:0') for i in range(1, 24)]
 
     assert turso_sync.sync_rows(rows) == 23
@@ -210,3 +210,68 @@ def test_backfill_streams_only_rows_with_match_ids(tmp_path):
         ('22', 'data_minus_ah_0.5.json'),
     ]
     assert isinstance(streamed[0][0]['home_ou_stats']['over_pct'], float)
+
+
+def test_quality_error_rejects_thai_in_primary_or_nested():
+    thai_primary = row(1, league_name='พรีเมียร์ลีก อียิปต์', cloud_cache_version=cache.VERSION)
+    assert cache.quality_error(thai_primary, 'upcoming') == 'thai_text_detected'
+    assert not cache.reusable(thai_primary, {'id': '1'}, 'upcoming')
+
+    thai_nested = row(
+        2,
+        last_home_match={'match_id': '99', 'home_team': 'อัล อาห์ลี'},
+        cloud_cache_version=cache.VERSION,
+    )
+    assert cache.quality_error(thai_nested, 'finished') == 'thai_text_detected'
+    assert not cache.reusable(thai_nested, {'id': '2'}, 'finished')
+
+
+def test_analyze_sanitizes_primary_from_source_and_rejects_nested_thai(monkeypatch):
+    from modules import estudio_scraper
+
+    def fake_ok(mid, **kwargs):
+        return row(
+            10,
+            league_name='พรีเมียร์ลีก อียิปต์',
+            home_name='Al Masry',
+            away_name='Ghazl El Mahallah',
+            final_score='1:0',
+        )
+
+    monkeypatch.setattr(estudio_scraper, 'analizar_partido_completo', fake_ok)
+    source = {
+        'id': '10',
+        'source_verified': True,
+        'league_name': 'Egyptian Premier League',
+        'home_name': 'Al Masry',
+        'away_name': 'Ghazl El Mahallah',
+        'final_score': '1:0',
+        'handicap': '0',
+        'goal_line': '2.5',
+    }
+    res, err = cache.analyze(source, 'finished', attempts=1)
+    assert err is None
+    assert res['league_name'] == 'Egyptian Premier League'
+
+    def fake_nested_thai(mid, **kwargs):
+        return row(
+            11,
+            league_name='Egyptian Premier League',
+            last_home_match={'match_id': '99', 'home_team': 'ทีมไทย'},
+            final_score='1:0',
+        )
+
+    monkeypatch.setattr(estudio_scraper, 'analizar_partido_completo', fake_nested_thai)
+    res2, err2 = cache.analyze(dict(source, id='11'), 'finished', attempts=1)
+    assert res2 is None
+    assert err2 == 'thai_text_detected'
+
+
+def test_collect_finished_rows_rejects_thai(tmp_path):
+    results = tmp_path / 'results'
+    cache.write_json(results / 'cache-result-0/result_0.json', {
+        'kind': 'finished',
+        'rows': [row(1, league_name='โกปาเดลเรย์', final_score='2:1')],
+    })
+    with pytest.raises(ValueError, match='tailandés'):
+        turso_sync.collect_rows(results)

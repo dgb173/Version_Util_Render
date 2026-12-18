@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Import validated GitHub finished-cache artifacts into the local Explorer SQL DB."""
+"""Importa los artefactos validados de terminados de GitHub a la base SQLite local del Explorador."""
 from __future__ import annotations
 
 import argparse
@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 from modules import data_manager, sql_store  # noqa: E402
+from modules.thai_guard import match_has_thai_any  # noqa: E402
 
 
 def _run(*args: str) -> str:
@@ -72,11 +73,20 @@ def artifact_rows(repo: str, run_id: int) -> list[dict]:
             payload = json.loads(path.read_text(encoding="utf-8"))
             if payload.get("kind") != "finished":
                 raise RuntimeError(f"Artefacto inesperado: {path.name}")
+            skipped_thai = 0
             for row in payload.get("rows") or []:
+                if match_has_thai_any(row):
+                    skipped_thai += 1
+                    continue
                 issue = quality_error(row, "finished")
+                if issue == "thai_text_detected":
+                    skipped_thai += 1
+                    continue
                 if issue:
                     raise RuntimeError(f"Artefacto {path.name} con partido incompleto: {issue}")
                 rows.append(row)
+            if skipped_thai:
+                print(f"  Aviso: omitidos {skipped_thai} partidos con texto en tailandés en {path.name}", flush=True)
         return rows
 
 
@@ -97,7 +107,7 @@ def pending_rows(rows: list[dict]) -> list[tuple[dict, str]]:
             latest[match_id] = match
     pending = {}
     for match_id, match in latest.items():
-        if not match_id or not data_manager.validate_explorer_match(match):
+        if not match_id or match_has_thai_any(match) or not data_manager.validate_explorer_match(match):
             continue
         score = str(match.get("score") or match.get("final_score") or "").strip()
         if not score or "?" in score:

@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from modules.match_clock import schedule_fields, sync_stored_schedule
+from modules.thai_guard import match_has_thai_any
+from modules.youth_filter import is_unbettable_youth_match
 
 
 PRECACHE_BUCKET = "data_precacheo.json"
@@ -91,6 +93,8 @@ def _looks_like_complete_precache(match):
     if not isinstance(match, dict):
         return False
     if match.get("error") or match.get("precache_placeholder"):
+        return False
+    if match_has_thai_any(match):
         return False
     try:
         history_data_version = int(match.get("history_data_version") or 0)
@@ -202,6 +206,8 @@ def build_jobs(
         for match in upcoming:
             if not isinstance(match, dict):
                 continue
+            if is_unbettable_youth_match(match):
+                continue
             mid = match.get("id") or match.get("match_id")
             if mid is None:
                 continue
@@ -218,6 +224,8 @@ def build_jobs(
 
         for match in upcoming:
             if not isinstance(match, dict):
+                continue
+            if is_unbettable_youth_match(match):
                 continue
 
             mid = match.get("id") or match.get("match_id")
