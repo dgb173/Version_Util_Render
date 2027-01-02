@@ -59,7 +59,8 @@ from modules.scah_analyzer import analizar_partido_scah
 from modules.handicap_similar_analyzer import analizar_partido_handicap_similar
 from modules import team_recent_history
 from modules import explorer_archive
-from modules import pattern_search_v2
+from modules import pattern_search_v2, pattern_search_v2 as ps2
+from modules import pattern_search_v3
 from modules import ficha_completa
 from modules import triangulacion
 from modules import winner_tracker, lexington_pattern, favorite_process_pattern, local_rerate_pattern, col3_indirect_pattern, quarter_away_pattern, last_general_context, rival_handicap_samples, housemind_ou, league_handicap_scraper, league_extraction_registry, uefa_qualifying, sofascore_context, league_market_tracker, league_evolution_learning
@@ -312,6 +313,7 @@ _PRECACHEO_ONLY_ALLOWED_PREFIXES = (
     '/triangulacion/',
     '/api/triangulacion/',
     '/api/pattern_search_v2',
+    '/api/pattern_search_v3',
     '/api/team_profile_tags',
     '/api/match_stats',
     '/api/team_recent_history',
@@ -5499,6 +5501,80 @@ def api_pattern_search_v2():
         return app.response_class(payload_bytes, status=status_code, mimetype='application/json')
     except Exception as exc:
         logging.exception('Error en /api/pattern_search_v2')
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
+@app.route('/api/pattern_search_v3', methods=['POST'])
+def api_pattern_search_v3():
+    """Búsqueda Patrón 3.0 v6: motor ultra-rápido enfocado al Favorito (AH + Previa + %V + 5x5)."""
+    try:
+        data = request.get_json(silent=True) or {}
+        match_id = str(data.get('match_id') or '').strip()
+        inline_data = data.get('match_data')
+        exact_ah_only = bool(data.get('exact_ah_only', True))
+        mirror_role = bool(data.get('mirror_role', False))
+        include_fav_ah = bool(data.get('include_fav_ah', False))
+        strict_mode = bool(data.get('strict_mode', False))
+        raw_filters = data.get('active_filters')
+        active_filters = [str(f).strip() for f in raw_filters if str(f).strip()] if isinstance(raw_filters, list) else []
+
+        def _opt_v5_wins(val):
+            if val is None or val == '' or isinstance(val, bool):
+                return None
+            try:
+                iv = int(val)
+                return iv if 0 <= iv <= 5 else None
+            except (TypeError, ValueError):
+                return None
+
+        fav_v5_wins = _opt_v5_wins(data.get('fav_v5_wins'))
+        dog_v5_wins = _opt_v5_wins(data.get('dog_v5_wins'))
+        try:
+            top_n = max(20, min(int(data.get('top_n', 120)), 200))
+        except (TypeError, ValueError):
+            top_n = 120
+
+        target_match = _resolve_full_match_payload_v2(match_id, inline_data)
+        if not target_match:
+            return jsonify({'status': 'error', 'error': 'Partido no encontrado para Patrón 3.0'}), 404
+
+        if match_id and not target_match.get('match_id'):
+            target_match['match_id'] = match_id
+
+        result = pattern_search_v3.search_pattern_v3(
+            target_match,
+            top_n=top_n,
+            exact_ah_only=exact_ah_only,
+            mirror_role=mirror_role,
+            include_fav_ah=include_fav_ah,
+            strict_mode=strict_mode,
+            active_filters=active_filters,
+            fav_v5_wins=fav_v5_wins,
+            dog_v5_wins=dog_v5_wins,
+        )
+        status_code = 200 if result.get('status') == 'success' else 400
+        payload_bytes = json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        if len(payload_bytes) > 32768 and 'gzip' in request.headers.get('Accept-Encoding', '').lower():
+            resp = app.response_class(gzip.compress(payload_bytes, compresslevel=1), status=status_code, mimetype='application/json')
+            resp.headers['Content-Encoding'] = 'gzip'
+            resp.headers['Vary'] = 'Accept-Encoding'
+            return resp
+        return app.response_class(payload_bytes, status=status_code, mimetype='application/json')
+    except Exception as exc:
+        logging.exception('Error en /api/pattern_search_v3')
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
+@app.route('/api/pattern_search_v3/refresh_index', methods=['POST'])
+def api_pattern_search_v3_refresh_index():
+    """Actualiza incrementalmente el índice SQLite de Patrón 3.0."""
+    try:
+        data = request.get_json(silent=True) or {}
+        full = bool(data.get('full', False))
+        res = pattern_search_v3.build_or_update_pv3_index(incremental=not full)
+        return jsonify(res), 200
+    except Exception as exc:
+        logging.exception('Error en /api/pattern_search_v3/refresh_index')
         return jsonify({'status': 'error', 'error': str(exc)}), 500
 
 

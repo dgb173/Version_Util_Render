@@ -81,6 +81,18 @@ def _maybe_build_pv2_archive_index() -> None:
         print(f"Warning: pv2 archive index skipped: {exc}")
 
 
+def _maybe_prefetch_render_pattern_dbs() -> None:
+    try:
+        import os
+        if not (os.getenv("RENDER") or os.getenv("PREFETCH_RENDER_PATTERNS") or not (DATA_DIR / "explorer_cards.sqlite").exists()):
+            return
+        from modules.render_pattern_store import prefetch_render_pattern_dbs
+        res = prefetch_render_pattern_dbs()
+        print(f"Render pattern DBs prefetch: {res}")
+    except Exception as exc:
+        print(f"Warning: prefetch render pattern DBs skipped: {exc}")
+
+
 def main() -> None:
     existing_sources = [source for source in SOURCE_FILES if source.exists()]
     if INDEX_FILE.exists() and existing_sources:
@@ -88,6 +100,7 @@ def main() -> None:
         if INDEX_FILE.stat().st_mtime_ns >= newest_source:
             print("Pre-Cacheo fast store is already current")
             _maybe_build_pv2_archive_index()
+            _maybe_prefetch_render_pattern_dbs()
             return
 
     FAST_DIR.mkdir(parents=True, exist_ok=True)
@@ -165,6 +178,7 @@ def main() -> None:
         json.dump(list(headers_by_id.values()), output, ensure_ascii=False, separators=(",", ":"))
     print(f"Built fast Pre-Cacheo store: {len(headers_by_id)} matches ({written} rows read)")
     _maybe_build_pv2_archive_index()
+    _maybe_prefetch_render_pattern_dbs()
 
 
 if __name__ == "__main__":

@@ -1638,10 +1638,71 @@ def _is_neutral_league(league_name):
 
 
 def extract_previous_h2h_context(h2h_data):
-    """Obtiene la forma casa/fuera anterior al ultimo H2H, respetando sus localias."""
-    previous_match_id = "".join(filter(str.isdigit, str((h2h_data or {}).get("match6_id") or "")))
-    if not previous_match_id:
+    """Obtiene la forma casa/fuera anterior al ultimo H2H más reciente, respetando sus localias."""
+    if not isinstance(h2h_data, dict):
         return None
+
+    def _date_sort_key(raw_date: str) -> tuple:
+        text = str(raw_date or "").strip()
+        m_iso = re.search(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})", text)
+        if m_iso:
+            return (int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3)))
+        m_dmy = re.search(r"(\d{1,2})[-/](\d{1,2})[-/](\d{4})", text)
+        if m_dmy:
+            p1, p2, yr = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+            if "/" in text and p1 <= 12 and p2 > 12:
+                return (yr, p1, p2)
+            return (yr, p2, p1)
+        return _parse_date_ddmmyyyy(text)
+
+    candidates = []
+    for item in h2h_data.get("all_matches") or []:
+        if not isinstance(item, dict):
+            continue
+        mid = "".join(filter(str.isdigit, str(item.get("matchIndex") or item.get("match_id") or item.get("id") or "")))
+        if not mid:
+            continue
+        d_raw = item.get("date") or item.get("match_date") or ""
+        candidates.append({
+            "date_key": _date_sort_key(d_raw),
+            "match_id": mid,
+            "date": d_raw or "N/A",
+            "score": item.get("score") or item.get("score_raw") or "N/A",
+            "ah_line": item.get("ahLine") or item.get("ahLine_raw") or item.get("ah_line") or "N/A",
+            "ou_line": item.get("ouLine") or item.get("ou_line") or None,
+        })
+
+    for suffix in ("6", "1"):
+        mid = "".join(filter(str.isdigit, str(h2h_data.get(f"match{suffix}_id") or "")))
+        if not mid:
+            continue
+        d_raw = h2h_data.get(f"date{suffix}") or ""
+        candidates.append({
+            "date_key": _date_sort_key(d_raw),
+            "match_id": mid,
+            "date": d_raw or "N/A",
+            "score": h2h_data.get(f"res{suffix}") or "N/A",
+            "ah_line": h2h_data.get(f"ah{suffix}") or "N/A",
+            "ou_line": h2h_data.get(f"ou{suffix}") or None,
+        })
+
+    if not candidates:
+        return None
+
+    candidates.sort(
+        key=lambda c: (c["date_key"], 1 if c.get("ou_line") not in (None, "", "-", "N/A") else 0),
+        reverse=True,
+    )
+    chosen = dict(candidates[0])
+    previous_match_id = chosen["match_id"]
+    for cand in candidates:
+        if cand["match_id"] == previous_match_id or (chosen["date_key"] != (1900, 1, 1) and cand["date_key"] == chosen["date_key"]):
+            if chosen.get("ou_line") in (None, "", "-", "N/A") and cand.get("ou_line") not in (None, "", "-", "N/A"):
+                chosen["ou_line"] = cand["ou_line"]
+            if chosen.get("ah_line") in (None, "", "-", "N/A") and cand.get("ah_line") not in (None, "", "-", "N/A"):
+                chosen["ah_line"] = cand["ah_line"]
+            if chosen.get("score") in (None, "", "-", "N/A") and cand.get("score") not in (None, "", "-", "N/A"):
+                chosen["score"] = cand["score"]
 
     try:
         previous_soup = _load_main_match_soup(previous_match_id)
@@ -1651,26 +1712,41 @@ def extract_previous_h2h_context(h2h_data):
 
         previous_odds_map = extract_vs_market_odds(previous_soup)
         is_neutral_venue = _is_neutral_league(previous_league)
-        home_history = extract_recent_matches(
+        home_history_all = extract_recent_matches(
             previous_soup, "table_v1", previous_home, None, True,
-            previous_odds_map, limit=100, is_neutral_venue=is_neutral_venue,
+            previous_odds_map, limit=100, is_neutral_venue=True,
         )
-        away_history = extract_recent_matches(
+        away_history_all = extract_recent_matches(
             previous_soup, "table_v2", previous_away, None, False,
-            previous_odds_map, limit=100, is_neutral_venue=is_neutral_venue,
+            previous_odds_map, limit=100, is_neutral_venue=True,
         )
+        if is_neutral_venue:
+            home_history = list(home_history_all)
+            away_history = list(away_history_all)
+        else:
+            prev_h_key = _history_team_key(previous_home)
+            prev_a_key = _history_team_key(previous_away)
+            home_history = [m for m in home_history_all if prev_h_key and _history_team_key(m.get("home")) == prev_h_key]
+            away_history = [m for m in away_history_all if prev_a_key and _history_team_key(m.get("away")) == prev_a_key]
+            if not home_history:
+                home_history = list(home_history_all)
+            if not away_history:
+                away_history = list(away_history_all)
         return {
             "match_id": previous_match_id,
-            "date": (h2h_data or {}).get("date6") or "N/A",
+            "date": chosen.get("date") or "N/A",
             "home_name": previous_home,
             "away_name": previous_away,
-            "score": (h2h_data or {}).get("res6") or "N/A",
-            "ah_line": (h2h_data or {}).get("ah6") or "N/A",
+            "score": chosen.get("score") or "N/A",
+            "ah_line": chosen.get("ah_line") or "N/A",
+            "ou_line": chosen.get("ou_line"),
             "league_id": previous_league_id,
             "league_name": previous_league,
             "is_neutral_venue": is_neutral_venue,
             "home_matches": home_history,
             "away_matches": away_history,
+            "home_matches_all": home_history_all,
+            "away_matches_all": away_history_all,
         }
     except Exception as exc:
         print(f"Warning extracting previous H2H context {previous_match_id}: {exc}")

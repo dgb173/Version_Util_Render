@@ -31,6 +31,10 @@
                 h2h_stadium_ou_res: '',
                 h2h_general_ou_mov: '',
                 h2h_general_ou_res: '',
+                ind_local_ou_mov: '',
+                ind_local_ou_res: '',
+                ind_visitante_ou_mov: '',
+                ind_visitante_ou_res: '',
             },
             hydratedCount: 0,
             pendingResortCount: 0,
@@ -56,6 +60,10 @@
         { key: 'h2h_stadium_ou_res', id: 'filter-pv2-h2h-stadium-ou-res', label: 'H2H Est Res O/U' },
         { key: 'h2h_general_ou_mov', id: 'filter-pv2-h2h-general-ou-mov', label: 'H2H Gen Mov O/U' },
         { key: 'h2h_general_ou_res', id: 'filter-pv2-h2h-general-ou-res', label: 'H2H Gen Res O/U' },
+        { key: 'ind_local_ou_mov', id: 'filter-pv2-ind-local-ou-mov', label: 'Ind Loc Mov O/U' },
+        { key: 'ind_local_ou_res', id: 'filter-pv2-ind-local-ou-res', label: 'Ind Loc Res O/U' },
+        { key: 'ind_visitante_ou_mov', id: 'filter-pv2-ind-visitante-ou-mov', label: 'Ind Vis Mov O/U' },
+        { key: 'ind_visitante_ou_res', id: 'filter-pv2-ind-visitante-ou-res', label: 'Ind Vis Res O/U' },
     ];
 
     function emptyOuFilters() {
@@ -69,6 +77,10 @@
             h2h_stadium_ou_res: '',
             h2h_general_ou_mov: '',
             h2h_general_ou_res: '',
+            ind_local_ou_mov: '',
+            ind_local_ou_res: '',
+            ind_visitante_ou_mov: '',
+            ind_visitante_ou_res: '',
         };
     }
 
@@ -93,6 +105,18 @@
         if (!tag) return '';
         const cls = `pv2-tag pv2-tag-${esc(tag.tone || 'neutral')}${compact ? ' pv2-tag--sm' : ''}`;
         return `<span class="${cls}" title="${esc(tag.reason || '')}">${esc(tag.label)}</span>`;
+    }
+
+    function renderLimitedTagList(tags, emptyLabel, maxVisible = 2) {
+        const list = Array.isArray(tags) ? tags.filter(Boolean) : [];
+        if (!list.length) {
+            return `<span class="pv2-tag pv2-tag-neutral">${esc(emptyLabel || 'Sin etiqueta')}</span>`;
+        }
+        const primary = list.slice(0, maxVisible).map(t => renderTagPill(t, false)).join(' ');
+        const extra = list.slice(maxVisible);
+        if (!extra.length) return primary;
+        const extraHtml = extra.map(t => renderTagPill(t, false)).join(' ');
+        return `${primary}<span class="pv2-extra-tags d-none"> ${extraHtml}</span><button type="button" class="pv2-tag pv2-tag-neutral" data-pv2-expand-tags="1" data-extra-count="${extra.length}" style="cursor:pointer;">+${extra.length} más</button>`;
     }
 
     function getInlineMatchPayload(matchId) {
@@ -228,6 +252,12 @@
         if (f === 'TOP10') return (r.rank || 999) <= 10;
         if (f === 'TOP20') return (r.rank || 999) <= 20;
         if (f === 'TIER1') return Number(r.pattern_tier) === 1;
+        if (f === 'TIER12') return Number(r.pattern_tier) <= 2;
+        if (f === 'H2H_EXACT_MOV') return Boolean(r.h2h_exact_mov_match);
+        if (f === 'H2H_ANCHOR') return Boolean(r.h2h_anchor_match) || Number(r.pattern_tier) <= 2;
+        if (f === 'FAV_PREV' || f === 'FAV_PREV_FULL') return Boolean(r.fav_prev_match);
+        if (f === 'FAV_PREV_WDL') return Boolean(r.fav_prev_wdl_match);
+        if (f === 'FAV_PREV_AH') return Boolean(r.fav_prev_ah_match);
         if (f === 'OU_HIT') return Boolean(r.ou_match);
         if (f === 'OU_MOV_MATCH') return Boolean(r.ou_mov_match);
         if (f === 'H2H_HIT') return Boolean(r.h2h_match);
@@ -282,8 +312,31 @@
 
     function parseNumClean(val) {
         if (val === null || val === undefined || val === '' || val === '-' || val === 'N/A') return null;
-        const n = Number(String(val).trim().replace(',', '.'));
+        const txt = String(val).trim().replace(',', '.');
+        if (txt.includes('/')) {
+            const parts = txt.split('/').map(p => Number(p.trim())).filter(Number.isFinite);
+            if (parts.length === 2) {
+                return Number(((parts[0] + parts[1]) / 2).toFixed(2));
+            }
+        }
+        const n = Number(txt);
         return Number.isFinite(n) ? n : null;
+    }
+
+    function parseOuLine(val) {
+        const n = parseNumClean(val);
+        if (n === null || n <= 0.4 || n > 10) return null;
+        return n;
+    }
+
+    function ouBucket(val) {
+        const v = (typeof val === 'number' && Number.isFinite(val)) ? val : parseOuLine(val);
+        if (v === null || v <= 0) return null;
+        const base = Math.floor(v);
+        const dec = v - base;
+        if (dec >= 0.24 && dec <= 0.76) return base + 0.5;
+        if (dec < 0.24) return base;
+        return base + 1;
     }
 
     function isSameH2HMatch(item) {
@@ -292,15 +345,58 @@
         return Boolean(st && gen && st.date && st.date === gen.date && st.score && st.score === gen.score);
     }
 
-    function extractNodeOuInfo(item, side) {
-        const currOu = parseNumClean(item?.candidate?.ou_line ?? item?.candidate?.ou);
-        const node = item && item[side];
-        if (!node || typeof node !== 'object') {
-            return { ou: null, currOu, delta: null, dir: null, res: null, refSource: null, movement: '' };
+    function resolveTargetOuNodeInfo(targetOuSummary, side) {
+        const tNode = targetOuSummary && targetOuSummary[side];
+        if (!tNode || typeof tNode !== 'object') {
+            return { ou: null, currOu: null, bucketFrom: null, bucketTo: null, bucketDelta: null, dir: null };
         }
-        let nodeOu = parseNumClean(node.ou ?? node.ou_line ?? node.over_under_line_raw);
+        let currOu = parseOuLine(targetOuSummary?.ou ?? tNode.curr_ou);
+        if (currOu === null && typeof tNode.ou_movement === 'string' && tNode.ou_movement.includes('→')) {
+            currOu = parseOuLine(tNode.ou_movement.split('→')[1]);
+        }
+        let nodeOu = parseOuLine(tNode.ou ?? tNode.ou_line);
+        if (nodeOu === null && typeof tNode.ou_movement === 'string' && tNode.ou_movement.includes('→')) {
+            nodeOu = parseOuLine(tNode.ou_movement.split('→')[0]);
+        }
+        const bucketFrom = nodeOu !== null
+            ? ouBucket(nodeOu)
+            : (typeof tNode.ou_bucket_from === 'number' ? Number(tNode.ou_bucket_from) : null);
+        const bucketTo = currOu !== null
+            ? ouBucket(currOu)
+            : (typeof tNode.ou_bucket_to === 'number' ? Number(tNode.ou_bucket_to) : null);
+        let bucketDelta = (bucketFrom !== null && bucketTo !== null)
+            ? Number((bucketTo - bucketFrom).toFixed(2))
+            : (typeof tNode.ou_bucket_delta === 'number' && !Number.isNaN(tNode.ou_bucket_delta) ? Number(tNode.ou_bucket_delta) : null);
+        let dir = tNode.ou_mov_dir ? String(tNode.ou_mov_dir) : null;
+        if (bucketDelta !== null) {
+            dir = Math.abs(bucketDelta) < 0.01 ? 'IGUAL' : (bucketDelta > 0 ? 'SUBE' : 'BAJA');
+        }
+        return { ou: nodeOu, currOu, bucketFrom, bucketTo, bucketDelta, dir };
+    }
+
+    function extractNodeOuInfo(item, side) {
+        const node = item && item[side];
+        let currOu = parseOuLine(item?.candidate?.ou_line ?? item?.candidate?.ou);
+        if (currOu === null && node && typeof node.ou_movement === 'string' && node.ou_movement.includes('→')) {
+            currOu = parseOuLine(node.ou_movement.split('→')[1]);
+        }
+        if (!node || typeof node !== 'object') {
+            return {
+                ou: null,
+                currOu,
+                delta: null,
+                bucketFrom: null,
+                bucketTo: ouBucket(currOu),
+                bucketDelta: null,
+                dir: null,
+                res: null,
+                refSource: null,
+                movement: '',
+            };
+        }
+        let nodeOu = parseOuLine(node.ou ?? node.ou_line ?? node.over_under_line_raw);
         if (nodeOu === null && typeof node.ou_movement === 'string' && node.ou_movement.includes('→')) {
-            nodeOu = parseNumClean(node.ou_movement.split('→')[0]);
+            nodeOu = parseOuLine(node.ou_movement.split('→')[0]);
         }
         let delta = (typeof node.ou_delta === 'number' && !Number.isNaN(node.ou_delta))
             ? Number(node.ou_delta)
@@ -308,11 +404,29 @@
         if (delta === null && nodeOu !== null && currOu !== null) {
             delta = Number((currOu - nodeOu).toFixed(2));
         }
+
+        const bucketFrom = nodeOu !== null
+            ? ouBucket(nodeOu)
+            : (typeof node.ou_bucket_from === 'number' ? Number(node.ou_bucket_from) : null);
+        const bucketTo = currOu !== null
+            ? ouBucket(currOu)
+            : (typeof node.ou_bucket_to === 'number' ? Number(node.ou_bucket_to) : null);
+        const bucketDelta = (bucketFrom !== null && bucketTo !== null)
+            ? Number((bucketTo - bucketFrom).toFixed(2))
+            : (typeof node.ou_bucket_delta === 'number' && !Number.isNaN(node.ou_bucket_delta) ? Number(node.ou_bucket_delta) : null);
+
         let dir = node.ou_mov_dir || null;
-        if (!dir && delta !== null) {
+        if (bucketDelta !== null) {
+            dir = Math.abs(bucketDelta) < 0.01 ? 'IGUAL' : (bucketDelta > 0 ? 'SUBE' : 'BAJA');
+        } else if (!dir && delta !== null) {
             dir = Math.abs(delta) <= 0.05 ? 'IGUAL' : (delta > 0 ? 'SUBE' : 'BAJA');
         }
-        let res = node.ou_res || null;
+
+        let res = null;
+        const rawOuRes = String(node.ou_res || node.over_under_result || '').trim().toUpperCase();
+        if (rawOuRes === 'OVER' || rawOuRes === 'UNDER' || rawOuRes === 'PUSH') {
+            res = rawOuRes;
+        }
         if (!res) {
             const sc = parseScoreGoals(node.score);
             const ouRef = nodeOu !== null ? nodeOu : currOu;
@@ -325,6 +439,9 @@
             ou: nodeOu,
             currOu,
             delta,
+            bucketFrom,
+            bucketTo,
+            bucketDelta,
             dir,
             res,
             refSource,
@@ -340,18 +457,30 @@
 
         const info = extractNodeOuInfo(item, side);
         if (movF) {
-            if (movF === 'MATCH_TARGET') {
-                const tNode = targetOuSummary && targetOuSummary[side];
-                const tDir = tNode && tNode.ou_mov_dir ? String(tNode.ou_mov_dir) : null;
-                if (!tDir || info.dir !== tDir) return false;
+            if (movF === 'SIMILAR_TARGET') {
+                const tInfo = resolveTargetOuNodeInfo(targetOuSummary, side);
+                if (tInfo.bucketDelta === null || info.bucketDelta === null) return false;
+                if (Math.abs(info.bucketDelta - tInfo.bucketDelta) >= 0.01) return false;
+            } else if (movF === 'MATCH_TARGET') {
+                const tInfo = resolveTargetOuNodeInfo(targetOuSummary, side);
+                if (tInfo.bucketFrom === null || tInfo.bucketTo === null || info.bucketFrom === null || info.bucketTo === null) {
+                    return false;
+                }
+                if (Math.abs(info.bucketFrom - tInfo.bucketFrom) >= 0.01 || Math.abs(info.bucketTo - tInfo.bucketTo) >= 0.01) {
+                    return false;
+                }
             } else if (movF === 'SUBE') {
                 if (info.dir !== 'SUBE') return false;
             } else if (movF === 'SUBE_05') {
-                if (typeof info.delta !== 'number' || info.delta < 0.49) return false;
+                if (typeof info.bucketDelta !== 'number' || info.bucketDelta < 0.49) return false;
+            } else if (movF === 'SUBE_10') {
+                if (typeof info.bucketDelta !== 'number' || info.bucketDelta < 0.99) return false;
             } else if (movF === 'BAJA') {
                 if (info.dir !== 'BAJA') return false;
             } else if (movF === 'BAJA_05') {
-                if (typeof info.delta !== 'number' || info.delta > -0.49) return false;
+                if (typeof info.bucketDelta !== 'number' || info.bucketDelta > -0.49) return false;
+            } else if (movF === 'BAJA_10') {
+                if (typeof info.bucketDelta !== 'number' || info.bucketDelta > -0.99) return false;
             } else if (movF === 'IGUAL') {
                 if (info.dir !== 'IGUAL') return false;
             }
@@ -381,6 +510,8 @@
             ['prev_away', 'prev_away_ou_mov', 'prev_away_ou_res'],
             ['h2h_stadium', 'h2h_stadium_ou_mov', 'h2h_stadium_ou_res'],
             ['h2h_general', 'h2h_general_ou_mov', 'h2h_general_ou_res'],
+            ['ind_local', 'ind_local_ou_mov', 'ind_local_ou_res'],
+            ['ind_visitante', 'ind_visitante_ou_mov', 'ind_visitante_ou_res'],
         ];
         for (const [side, movK, resK] of colChecks) {
             if (!matchesOuNodeFilter(item, side, ouFilters[movK], ouFilters[resK], targetOuSummary)) {
@@ -618,7 +749,7 @@
                     <td>
                         <div class="fw-bold">${r.similarity_pct}%</div>
                         <div class="pv2-sim-bar-wrap"><div class="pv2-sim-bar-fill" style="width:${r.similarity_pct}%"></div></div>
-                        <div class="text-muted" style="font-size:0.62rem;">Mkt ${r.market_pct}% · Perf ${r.profile_pct}%</div>
+                        <div class="text-muted" style="font-size:0.62rem;">Tier ${r.pattern_tier || '-'}${r.last_h2h_movement ? ` · H2H ${esc(r.last_h2h_movement)}` : ''}</div>
                     </td>
                     <td>
                         <div class="d-flex flex-wrap gap-1">${reasonChips} ${divChips}</div>
@@ -695,23 +826,21 @@
 
         const filterButtons = [
             { id: 'ALL', label: `Todos (${(data.matches || []).length})` },
-            { id: 'SIM75', label: 'Similitud ≥ 75%' },
-            { id: 'SIM65', label: 'Similitud ≥ 65%' },
+            { id: 'TIER1', label: 'Exacto H2H+Fav' },
+            { id: 'H2H_EXACT_MOV', label: 'Mov H2H Exacto' },
+            { id: 'FAV_PREV_WDL', label: 'Mismo Res. Fav' },
+            { id: 'FAV_PREV_AH', label: 'Mismo AH Prev Fav' },
             { id: 'EXACT_AH', label: 'AH Exacto' },
         ];
 
         const tabs = [
             { id: 'summary', label: '1. Resumen & Escalera' },
-            { id: 'matrix', label: '2. Matriz Mercado × Equipo' },
-            { id: 'matches', label: `3. Top Similares (${filteredList.length})` },
-            { id: 'antitrap', label: '4. Anti-Trampa' },
+            { id: 'matches', label: `2. Partidos Filtrados (${filteredList.length})` },
         ];
 
         let tabHtml = '';
-        if (State.activeTab === 'summary') tabHtml = renderTabSummary(data);
-        else if (State.activeTab === 'matrix') tabHtml = renderTabMatrix(data);
-        else if (State.activeTab === 'matches') tabHtml = renderTabMatches(filteredList);
-        else tabHtml = renderTabAntiTrap(data);
+        if (State.activeTab === 'matches') tabHtml = renderTabMatches(filteredList);
+        else tabHtml = renderTabSummary(data);
 
         body.innerHTML = `
             ${renderTargetCard(data.target)}
@@ -1040,9 +1169,9 @@
                 slot.innerHTML = '<div class="small text-muted">Sin datos suficientes para etiquetar este partido.</div>';
                 return;
             }
-            const hTags = (prof.home_tags || []).map(t => renderTagPill(t, false)).join(' ');
-            const aTags = (prof.away_tags || []).map(t => renderTagPill(t, false)).join(' ');
-            const mTags = (prof.matchup_tags || []).map(t => renderTagPill(t, false)).join(' ');
+            const hTags = renderLimitedTagList(prof.home_tags, 'Sin etiqueta extrema', 2);
+            const aTags = renderLimitedTagList(prof.away_tags, 'Sin etiqueta extrema', 2);
+            const mTags = renderLimitedTagList(prof.matchup_tags, 'Cruce estándar', 2);
             const cr = prof.common_rivals || {};
 
             slot.dataset.loaded = '1';
@@ -1054,7 +1183,7 @@
                             ${prof.home_rank ? `<span class="badge bg-light text-dark border">#${esc(prof.home_rank)}</span>` : ''}
                         </div>
                         <div class="pv2-ficha-metrics">${formatTeamSummaryLine(prof.home_stats, 'Casa')}</div>
-                        <div class="pv2-ficha-tag-wrap">${hTags || '<span class="pv2-tag pv2-tag-neutral">Sin etiqueta extrema</span>'}</div>
+                        <div class="pv2-ficha-tag-wrap">${hTags}</div>
                     </div>
                     <div class="pv2-ficha-card">
                         <div class="pv2-ficha-card-title">
@@ -1062,7 +1191,7 @@
                             ${mid ? `<button type="button" class="pv2-ficha-btn pv2-ficha-btn--v2" onclick="window.PatternSearchV2.openInNewTab('${esc(mid)}', this)"><i class="fa-solid fa-wand-magic-sparkles"></i>Patrón 2.0</button>` : ''}
                         </div>
                         <div class="pv2-ficha-metrics fw-bold text-dark">${esc(prof.headline_reason || '')}</div>
-                        <div class="pv2-ficha-tag-wrap mb-1">${mTags || '<span class="pv2-tag pv2-tag-neutral">Cruce estándar</span>'}</div>
+                        <div class="pv2-ficha-tag-wrap mb-1">${mTags}</div>
                         ${cr.count >= 2 ? `<div class="small text-muted" style="font-size:0.65rem;">Rivales comunes (${cr.count}): Local ${cr.home_pts} pts (${cr.home_gd >= 0 ? '+' : ''}${cr.home_gd}) vs Vis ${cr.away_pts} pts (${cr.away_gd >= 0 ? '+' : ''}${cr.away_gd})</div>` : ''}
                     </div>
                     <div class="pv2-ficha-card">
@@ -1071,10 +1200,21 @@
                             ${prof.away_rank ? `<span class="badge bg-light text-dark border">#${esc(prof.away_rank)}</span>` : ''}
                         </div>
                         <div class="pv2-ficha-metrics">${formatTeamSummaryLine(prof.away_stats, 'Fuera')}</div>
-                        <div class="pv2-ficha-tag-wrap">${aTags || '<span class="pv2-tag pv2-tag-neutral">Sin etiqueta extrema</span>'}</div>
+                        <div class="pv2-ficha-tag-wrap">${aTags}</div>
                     </div>
                 </div>
             `;
+            slot.querySelectorAll('[data-pv2-expand-tags="1"]').forEach(btn => {
+                btn.addEventListener('click', ev => {
+                    ev.stopPropagation();
+                    const wrap = btn.closest('.pv2-ficha-tag-wrap');
+                    const extraSpan = wrap ? wrap.querySelector('.pv2-extra-tags') : null;
+                    if (!extraSpan) return;
+                    const showing = !extraSpan.classList.contains('d-none');
+                    extraSpan.classList.toggle('d-none', showing);
+                    btn.textContent = showing ? `+${btn.getAttribute('data-extra-count')} más` : 'Menos';
+                });
+            });
         } catch (err) {
             slot.innerHTML = `<div class="small text-danger">Error cargando etiquetas: ${esc(err.message)}</div>`;
         }
@@ -1151,35 +1291,56 @@
             ['prev_away', 'filter-pv2-prev-away-ou-mov'],
             ['h2h_stadium', 'filter-pv2-h2h-stadium-ou-mov'],
             ['h2h_general', 'filter-pv2-h2h-general-ou-mov'],
+            ['ind_local', 'filter-pv2-ind-local-ou-mov'],
+            ['ind_visitante', 'filter-pv2-ind-visitante-ou-mov'],
         ];
         sideIds.forEach(([side, id]) => {
             const sel = document.getElementById(id);
             if (!sel || typeof sel.querySelector !== 'function') return;
-            const opt = sel.querySelector('option[value="MATCH_TARGET"]');
-            if (!opt) return;
-            const tNode = targetOuSummary && targetOuSummary[side];
-            const dir = tNode && tNode.ou_mov_dir ? String(tNode.ou_mov_dir) : '';
-            if (!dir) {
-                opt.textContent = '= Actual (N/D)';
-                opt.disabled = true;
-            } else {
-                const dirLabel = dir === 'SUBE' ? 'Subió' : (dir === 'BAJA' ? 'Bajó' : 'Igual');
-                const delta = typeof tNode.ou_delta === 'number' && !Number.isNaN(tNode.ou_delta)
-                    ? ` ${tNode.ou_delta > 0 ? '+' : ''}${tNode.ou_delta}`
-                    : '';
-                opt.textContent = `= Actual (${dirLabel}${delta})`;
-                opt.disabled = false;
+            const simOpt = sel.querySelector('option[value="SIMILAR_TARGET"]');
+            const matchOpt = sel.querySelector('option[value="MATCH_TARGET"]');
+            const tInfo = resolveTargetOuNodeInfo(targetOuSummary, side);
+
+            if (simOpt) {
+                if (!tInfo.dir) {
+                    simOpt.textContent = 'Mov. similar (N/D)';
+                    simOpt.disabled = true;
+                } else {
+                    const dirLabel = tInfo.dir === 'SUBE' ? 'Subió' : (tInfo.dir === 'BAJA' ? 'Bajó' : 'Igual');
+                    const dTxt = (typeof tInfo.bucketDelta === 'number' && !Number.isNaN(tInfo.bucketDelta) && Math.abs(tInfo.bucketDelta) >= 0.01)
+                        ? ` ${tInfo.bucketDelta > 0 ? '+' : ''}${tInfo.bucketDelta}`
+                        : '';
+                    simOpt.textContent = `Mov. similar (${dirLabel}${dTxt})`;
+                    simOpt.disabled = false;
+                }
+            }
+
+            if (matchOpt) {
+                if (tInfo.bucketFrom !== null && tInfo.bucketTo !== null) {
+                    matchOpt.textContent = `= Actual (${tInfo.bucketFrom} → ${tInfo.bucketTo})`;
+                    matchOpt.disabled = false;
+                } else if (tInfo.dir) {
+                    const dirLabel = tInfo.dir === 'SUBE' ? 'Subió' : (tInfo.dir === 'BAJA' ? 'Bajó' : 'Igual');
+                    matchOpt.textContent = `= Actual (${dirLabel})`;
+                    matchOpt.disabled = false;
+                } else {
+                    matchOpt.textContent = '= Actual (N/D)';
+                    matchOpt.disabled = true;
+                }
             }
         });
     }
 
     function onOuFilterChange() {
         readOuFiltersFromDom();
-        if (!isExplorerV2Active()) return;
-        if (State.explorerV2.bridge && typeof State.explorerV2.bridge.applyFilters === 'function') {
-            State.explorerV2.bridge.applyFilters();
-        } else {
-            renderExplorerWorkspace();
+        if (isExplorerV2Active()) {
+            if (State.explorerV2.bridge && typeof State.explorerV2.bridge.applyFilters === 'function') {
+                State.explorerV2.bridge.applyFilters();
+            } else {
+                renderExplorerWorkspace();
+            }
+        } else if (typeof window !== 'undefined' && typeof window.applyExplorerClientFilters === 'function') {
+            window.applyExplorerClientFilters();
         }
     }
 
@@ -1197,11 +1358,14 @@
         } else {
             resetOuFiltersDom();
         }
-        if (!isExplorerV2Active()) return;
-        if (State.explorerV2.bridge && typeof State.explorerV2.bridge.applyFilters === 'function') {
-            State.explorerV2.bridge.applyFilters();
-        } else {
-            renderExplorerWorkspace();
+        if (isExplorerV2Active()) {
+            if (State.explorerV2.bridge && typeof State.explorerV2.bridge.applyFilters === 'function') {
+                State.explorerV2.bridge.applyFilters();
+            } else {
+                renderExplorerWorkspace();
+            }
+        } else if (typeof window !== 'undefined' && typeof window.applyExplorerClientFilters === 'function') {
+            window.applyExplorerClientFilters();
         }
     }
 
@@ -1236,7 +1400,7 @@
         const active = State.explorerV2.activeFilter || 'ALL';
 
         if (d === 'ladder') {
-            const ladderFilterKeys = ['TOP5', 'TOP10', 'TOP20', 'SIM75', 'SIM65', 'ALL'];
+            const ladderFilterKeys = ['TIER1', 'H2H_EXACT_MOV', 'TIER12', 'FAV_PREV_WDL', 'FAV_PREV_AH', 'ALL'];
             const ladderRows = (data.similarity_ladder || []).map((row, idx) => {
                 const fKey = ladderFilterKeys[idx] || 'ALL';
                 const isSel = active === fKey;
@@ -1529,7 +1693,7 @@
     }
 
     function renderExplorerOuBadgeHtml(item, side) {
-        if (!isExplorerV2Active() || !item) return '';
+        if (!item) return '';
         if (side === 'h2h_general' && isSameH2HMatch(item)) return '';
         const node = item[side];
         if (!node || typeof node !== 'object') return '';
@@ -1539,6 +1703,8 @@
             prev_away: 'Prev Visitante',
             h2h_stadium: 'H2H Estadio',
             h2h_general: 'H2H General',
+            ind_local: 'Ind. Local',
+            ind_visitante: 'Ind. Visitante',
         };
         const sideLabel = sideLabelMap[side] || side;
 
@@ -1552,20 +1718,20 @@
         if (prevOu || node.ou_movement) {
             const movTxt = node.ou_movement || (currOu ? `${prevOu} → ${currOu}` : prevOu);
             let deltaTxt = '';
-            if (typeof info.delta === 'number' && !Number.isNaN(info.delta)) {
+            if (typeof info.bucketDelta === 'number' && !Number.isNaN(info.bucketDelta)) {
+                deltaTxt = ` (${info.bucketDelta > 0 ? '+' : ''}${info.bucketDelta})`;
+            } else if (typeof info.delta === 'number' && !Number.isNaN(info.delta)) {
                 deltaTxt = ` (${info.delta > 0 ? '+' : ''}${info.delta})`;
             }
 
-            // Resaltar en verde si el movimiento O/U coincide con el del Partido Actual
+            // Resaltar en verde si el movimiento por bucket O/U coincide con el del Partido Actual
             let isMatch = false;
-            if (!item._isTargetRef) {
-                const tNode = State.explorerV2.payload?.target_ou_summary?.[side];
-                if (tNode && info.dir && tNode.ou_mov_dir && tNode.ou_mov_dir === info.dir) {
-                    if (typeof info.delta === 'number' && typeof tNode.ou_delta === 'number') {
-                        isMatch = Math.abs(info.delta - tNode.ou_delta) <= 0.26;
-                    } else {
-                        isMatch = true;
-                    }
+            if (isExplorerV2Active() && !item._isTargetRef) {
+                const tInfo = resolveTargetOuNodeInfo(State.explorerV2.payload?.target_ou_summary, side);
+                if (info.bucketDelta !== null && tInfo.bucketDelta !== null) {
+                    isMatch = Math.abs(info.bucketDelta - tInfo.bucketDelta) < 0.01;
+                } else if (tInfo.dir && info.dir && tInfo.dir === info.dir) {
+                    isMatch = true;
                 }
             }
 
@@ -1575,10 +1741,17 @@
                 info.res === 'OVER' ? 'pv2-ou-badge--over' : (info.res === 'UNDER' ? 'pv2-ou-badge--under' : ''),
             ].filter(Boolean).join(' ');
 
-            return `<div class="${cls}" title="Movimiento línea de goles (${esc(sideLabel)})">O/U ${esc(movTxt)}${esc(deltaTxt)}${esc(resChar)}${isMatch ? ' ✓' : ''}</div>`;
+            const rangeTxt = (info.bucketFrom !== null && info.bucketTo !== null)
+                ? `Rango O/U: ${info.bucketFrom} → ${info.bucketTo} (${info.bucketDelta > 0 ? '+' : ''}${info.bucketDelta ?? 0})`
+                : `Movimiento O/U (${sideLabel})`;
+            const rawDeltaTxt = (typeof info.delta === 'number' && !Number.isNaN(info.delta))
+                ? ` · Bruto: ${info.delta > 0 ? '+' : ''}${info.delta}`
+                : '';
+
+            return `<div class="${cls}" title="${esc(rangeTxt + rawDeltaTxt)}">O/U ${esc(movTxt)}${esc(deltaTxt)}${esc(resChar)}${isMatch ? ' ✓' : ''}</div>`;
         }
 
-        if ((side === 'h2h_stadium' || side === 'h2h_general') && info.res && currOu) {
+        if ((side === 'h2h_stadium' || side === 'h2h_general' || side === 'prev_home' || side === 'prev_away' || side === 'ind_local' || side === 'ind_visitante') && info.res && currOu) {
             const cls = [
                 'pv2-ou-badge',
                 'pv2-ou-badge--fallback',
@@ -1629,6 +1802,11 @@
             if (ouH2hSlot) ouH2hSlot.innerHTML = renderExplorerOuBadgeHtml(card, h2hSide);
         });
 
+        ['ind_local', 'ind_visitante'].forEach(indSide => {
+            const ouIndSlot = tr.querySelector(`[data-pv2-ou-ind-slot="${escCid}:${indSide}"]`);
+            if (ouIndSlot) ouIndSlot.innerHTML = renderExplorerOuBadgeHtml(card, indSide);
+        });
+
         const colHits = card._pv2?.col_hits || {};
         tr.querySelectorAll('[data-pv2-col]').forEach(td => {
             const colKey = td.getAttribute('data-pv2-col');
@@ -1665,15 +1843,17 @@
         allCards.sort((a, b) => {
             const pa = a._pv2 || {};
             const pb = b._pv2 || {};
-            const simDiff = (pb.similarity_pct || 0) - (pa.similarity_pct || 0);
-            if (Math.abs(simDiff) > 0.05) return simDiff;
             const tierDiff = (pa.pattern_tier || 9) - (pb.pattern_tier || 9);
             if (tierDiff !== 0) return tierDiff;
+            const simDiff = (pb.similarity_pct || 0) - (pa.similarity_pct || 0);
+            if (Math.abs(simDiff) > 0.05) return simDiff;
+            const exactDiff = (pb.exact_ah ? 1 : 0) - (pa.exact_ah ? 1 : 0);
+            if (exactDiff !== 0) return exactDiff;
+            const h2hDiff = (pb.pillars?.h2h_pct || 0) - (pa.pillars?.h2h_pct || 0);
+            if (Math.abs(h2hDiff) > 0.05) return h2hDiff;
             const fchDiff = (pb.pillars?.ficha_pct ?? -1) - (pa.pillars?.ficha_pct ?? -1);
             if (Math.abs(fchDiff) > 0.05) return fchDiff;
-            const ouDiff = (pb.pillars?.ou_pct || 0) - (pa.pillars?.ou_pct || 0);
-            if (Math.abs(ouDiff) > 0.05) return ouDiff;
-            return (pb.pillars?.h2h_pct || 0) - (pa.pillars?.h2h_pct || 0);
+            return (pb.pillars?.ou_pct || 0) - (pa.pillars?.ou_pct || 0);
         });
 
         let hydratedCnt = 0;
@@ -1742,6 +1922,12 @@
                 }
                 if (info.h2h_general && typeof info.h2h_general === 'object') {
                     card.h2h_general = { ...(card.h2h_general || {}), ...info.h2h_general };
+                }
+                if (info.ind_local && typeof info.ind_local === 'object') {
+                    card.ind_local = { ...(card.ind_local || {}), ...info.ind_local };
+                }
+                if (info.ind_visitante && typeof info.ind_visitante === 'object') {
+                    card.ind_visitante = { ...(card.ind_visitante || {}), ...info.ind_visitante };
                 }
                 if (info._pv2) {
                     card._pv2 = { ...(card._pv2 || {}), ...info._pv2 };
@@ -2039,28 +2225,55 @@
         const dual = computeDualStatsClient(visibleCards, data);
         const stats = dual.base;
 
-        const hydratedCount = State.explorerV2.hydratedCount || allCards.filter(c => Boolean(c._pv2?.ficha_hydrated)).length;
-        const tier1Count = data.tier1_count ?? allCards.filter(c => Number(c._pv2?.pattern_tier) === 1).length;
-        const ouMatchCount = allCards.filter(c => Boolean(c._pv2?.ou_match)).length;
-        const ouMovCount = allCards.filter(c => Boolean(c._pv2?.ou_mov_match)).length;
+        const tier1Count = allCards.filter(c => Number(c._pv2?.pattern_tier) === 1).length;
+        const h2hExactMovCount = allCards.filter(c => Boolean(c._pv2?.h2h_exact_mov_match)).length;
+        const h2hAnchorCount = allCards.filter(c => Boolean(c._pv2?.h2h_anchor_match) || Number(c._pv2?.pattern_tier) <= 2).length;
+        const favPrevWdlCount = allCards.filter(c => Boolean(c._pv2?.fav_prev_wdl_match)).length;
+        const favPrevAhCount = allCards.filter(c => Boolean(c._pv2?.fav_prev_ah_match)).length;
+        const exactAhCount = allCards.filter(c => Boolean(c._pv2?.exact_ah)).length;
+
+        const anchorSummary = data.target_anchor_summary || {};
+        const lastH2h = anchorSummary.last_h2h || {};
+        const favPrev = anchorSummary.favorite_previous || {};
+        const movMapEs = { UP: '↑ Sube', DOWN: '↓ Baja', SAME: '= Igual' };
+        const covMapEs = { COVER: '✓ Cubre', NO_COVER: '✕ No Cubre', PUSH: '= Push' };
+        const wdlMapEs = { W: 'Ganó (V)', D: 'Empató (E)', L: 'Perdió (D)' };
+
+        const favSide = anchorSummary.fav_side || target.fav_side || 'HOME';
+        const favTeamName = favSide === 'HOME'
+            ? (target.home || 'Local')
+            : (favSide === 'AWAY' ? (target.away || 'Visitante') : 'Parejo (0)');
+
+        const h2hVenueTxt = lastH2h.venue === 'STADIUM' ? 'Casa' : (lastH2h.venue === 'GENERAL' ? 'Fuera' : '');
+        const h2hMovTxt = lastH2h.movement_display || lastH2h.movement || '';
+        const h2hDirTxt = movMapEs[lastH2h.mov_dir] || '';
+        const h2hCovTxt = covMapEs[lastH2h.cover] || '';
+        const h2hPillTxt = h2hVenueTxt || h2hMovTxt || h2hCovTxt
+            ? [h2hVenueTxt, h2hMovTxt, h2hDirTxt, h2hCovTxt].filter(Boolean).join(' · ')
+            : 'Sin último H2H válido';
+
+        const fpLine = (favPrev.team_market_line !== null && favPrev.team_market_line !== undefined)
+            ? favPrev.team_market_line
+            : favPrev.ah_bucket;
+        const fpPillTxt = (favPrev.wdl_result || fpLine !== null && fpLine !== undefined || favPrev.mov_dir || favPrev.cover)
+            ? [
+                wdlMapEs[favPrev.wdl_result] || '',
+                (fpLine !== null && fpLine !== undefined) ? `AH ${fmtAh(fpLine)}` : '',
+                favPrev.mov_dir ? `Cuota ${movMapEs[favPrev.mov_dir] || favPrev.mov_dir}` : '',
+                covMapEs[favPrev.cover] || '',
+            ].filter(Boolean).join(' · ')
+            : 'Sin previo disponible';
 
         const allChips = [
-            { id: 'ALL', label: `Todas (${allCards.length})` },
-            { id: 'TIER1', label: `Patrón Base ✓ (${tier1Count})` },
-            { id: 'OU_HIT', label: `Línea+Mov O/U ✓ (${ouMatchCount})` },
-            { id: 'OU_MOV_MATCH', label: `Mismo Mov O/U ✓ (${ouMovCount})` },
-            { id: 'H2H_HIT', label: 'H2H Mov+Res ✓' },
-            { id: 'IND_HIT', label: 'Indirectas ✓' },
-            { id: 'COL3_HIT', label: 'Col3 ✓' },
-            ...(hydratedCount > 0 ? [{ id: 'FICHA_HIT', label: 'Ficha 10p ✓' }] : []),
-            { id: 'WITH_FICHA', label: `Con Ficha (${hydratedCount})` },
-            { id: 'TOP5', label: 'Top 5' },
+            { id: 'ALL', label: `Todos (${allCards.length})` },
+            { id: 'TIER1', label: `Exacto H2H+Fav (${tier1Count})` },
+            { id: 'H2H_EXACT_MOV', label: `Mov H2H Exacto (${h2hExactMovCount})` },
+            { id: 'H2H_ANCHOR', label: `Último H2H Mov+Cov (${h2hAnchorCount})` },
+            { id: 'FAV_PREV_WDL', label: `Mismo Res. Fav (${favPrevWdlCount})` },
+            { id: 'FAV_PREV_AH', label: `Mismo AH Prev Fav (${favPrevAhCount})` },
+            { id: 'EXACT_AH', label: `AH Exacto (${exactAhCount})` },
             { id: 'TOP10', label: 'Top 10' },
             { id: 'TOP20', label: 'Top 20' },
-            { id: 'SIM75', label: 'Sim ≥ 75%' },
-            { id: 'SIM65', label: 'Sim ≥ 65%' },
-            { id: 'EXACT_AH', label: 'AH Exacto' },
-            ...(hydratedCount > 0 ? [{ id: 'QUAD:high_prof_high_mkt', label: 'Zona Oro' }] : []),
         ];
         const ouFiltersState = State.explorerV2.ouFilters || {};
         const activeOuPills = OU_FILTER_DOM_MAP
@@ -2069,24 +2282,13 @@
 
         const d = State.explorerV2.openDrawer;
         const targetId = target.match_id || '';
-        const dp = State.explorerV2.deepProgress || {};
-        const deepBusy = Boolean(State.explorerV2.deepBusy);
-        const bgRunning = Boolean(State.explorerV2.bgRunning);
-        const bgPaused = Boolean(State.explorerV2.bgPaused);
-        const pendingResort = Number(State.explorerV2.pendingResortCount || 0);
-        const deepLimit = Number(State.explorerV2.deepLimit) || 15;
-        const pctProg = dp.total > 0 ? Math.min(100, Math.round(((dp.done || hydratedCount) / dp.total) * 100)) : 0;
-        const targetOuMovText = data.target_ou_summary?.text || data.ou_verdict?.target_ou_mov_text || '';
-        const overBarW = dual.overPct;
-        const ouPushBarW = dual.ouPushPct;
-        const underBarW = dual.underPct;
 
         ws.innerHTML = `
             <div class="pv2-ws">
                 <div class="pv2-ws-head">
                     <div>
                         <div class="fw-bold" style="font-size:0.96rem;">
-                            <i class="fa-solid fa-wand-magic-sparkles me-2 text-warning"></i>Búsqueda Patrón 2.0 · Explorador de Similares
+                            <i class="fa-solid fa-wand-magic-sparkles me-2 text-warning"></i>Patrón 2.0 · Favorito y Movimiento de Hándicap
                         </div>
                         <div class="small opacity-75" style="font-size:0.74rem;">
                             ${esc(target.home || '')} vs ${esc(target.away || '')} · ${esc(target.league || '')} · AH ${fmtAh(target.ah)}${target.ou ? ` · O/U ${fmtAh(target.ou)}` : ''} · ${esc(data.elapsed_ms || 0)} ms
@@ -2100,90 +2302,47 @@
                     </div>
                 </div>
                 <div class="pv2-ws-body">
-                    ${renderTargetCard(target, { ouMovText: targetOuMovText })}
-                    <div class="pv2-dual-verdict">
-                        <div class="pv2-verdict-box tone-${esc(dual.ahTone)} mb-0" style="grid-template-columns:1fr;">
-                            <div>
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span class="badge bg-dark" style="font-size:0.62rem;">PRONÓSTICO AH</span>
-                                    <span class="fw-bold" style="font-size:0.9rem;">${esc(dual.ahSignal)}</span>
-                                    ${dual.ahConf ? `<span class="badge bg-light text-dark border" style="font-size:0.62rem;">Confianza ${esc(dual.ahConf)}</span>` : ''}
-                                    <span class="badge bg-light text-dark border" style="font-size:0.62rem;">N=${stats.n} / ${esc(data.total_candidates_scanned || 0)} escaneados</span>
-                                </div>
-                                <div class="text-muted mt-1" style="font-size:0.73rem;">${esc(dual.ahDesc)}</div>
-                                <div class="pv2-kpi-row mb-1">
-                                    <span class="pv2-kpi-pill text-success">Fav Cubre: ${stats.fav_cover_pct}%</span>
-                                    <span class="pv2-kpi-pill text-danger">Rival Cubre: ${stats.dog_cover_pct}%</span>
-                                    <span class="pv2-kpi-pill text-warning">Push: ${stats.push_pct}%</span>
-                                    <span class="pv2-kpi-pill">1X2: ${stats.home_pct}% / ${stats.draw_pct}% / ${stats.away_pct}%</span>
-                                </div>
-                                <div class="pv2-prob-bar">
-                                    <div class="pv2-prob-seg-fav" style="width:${stats.fav_cover_pct}%"></div>
-                                    <div class="pv2-prob-seg-push" style="width:${stats.push_pct}%"></div>
-                                    <div class="pv2-prob-seg-dog" style="width:${stats.dog_cover_pct}%"></div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="pv2-ou-box tone-${esc(dual.ouTone)}">
-                            <div>
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span class="badge bg-success" style="font-size:0.62rem;">PRONÓSTICO GOLES O/U</span>
-                                    <span class="fw-bold" style="font-size:0.9rem;">${esc(dual.ouSignal)}</span>
-                                    <span class="badge bg-light text-dark border" style="font-size:0.62rem;">Confianza ${esc(dual.ouConf)}</span>
-                                    <span class="badge bg-light text-dark border" style="font-size:0.62rem;">${stats.avg_goals} g/p (N=${dual.settledOu})</span>
-                                </div>
-                                <div class="text-muted mt-1" style="font-size:0.73rem;">${esc(dual.ouDesc)}</div>
-                                <div class="pv2-kpi-row mb-1">
-                                    <span class="pv2-kpi-pill text-success">Over: ${dual.overPct}%</span>
-                                    <span class="pv2-kpi-pill text-warning">Under: ${dual.underPct}%</span>
-                                    <span class="pv2-kpi-pill text-secondary">Push O/U: ${dual.ouPushPct}%</span>
-                                    ${dual.sameMovAgg.n > 0 ? `<button type="button" class="pv2-filter-chip ${activeFilter === 'OU_MOV_MATCH' ? 'is-active' : ''}" data-pv2-ws-filter="OU_MOV_MATCH" title="Filtrar solo fichas con el mismo movimiento de línea de goles">Mismo Mov O/U (N=${dual.sameMovAgg.n}): Over ${dual.sameMovAgg.over_pct}% · Under ${dual.sameMovAgg.under_pct}%</button>` : ''}
-                                </div>
-                            </div>
-                            <div class="pv2-ou-bar" title="Over ${overBarW}% · Push ${ouPushBarW}% · Under ${underBarW}%">
-                                <div class="pv2-ou-seg-over" style="width:${overBarW}%"></div>
-                                <div class="pv2-ou-seg-push" style="width:${ouPushBarW}%"></div>
-                                <div class="pv2-ou-seg-under" style="width:${underBarW}%"></div>
-                            </div>
-                        </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center p-2 mb-2 rounded border bg-light">
+                        <span class="badge bg-dark" style="font-size:0.68rem;">
+                            <i class="fa-solid fa-bullseye me-1 text-warning"></i>FAVORITO: ${esc(favTeamName)} (AH ${fmtAh(target.ah)})
+                        </span>
+                        <span class="badge bg-primary" style="font-size:0.68rem;" title="Último enfrentamiento entre ambos">
+                            #1 Último H2H: ${esc(h2hPillTxt)}
+                        </span>
+                        <span class="badge bg-info text-dark" style="font-size:0.68rem;" title="Último partido del favorito y su movimiento de hándicap">
+                            #2 Último del Fav: ${esc(fpPillTxt)}
+                        </span>
                     </div>
-                    <div class="pv2-deep-box">
-                        <span class="pv2-bg-status-pill ${bgRunning && !bgPaused ? 'is-running' : ''}">
-                            ${bgRunning && !bgPaused ? '⚡ 2º plano activo' : (bgPaused ? '⏸ 2º plano en pausa' : '✓ Fichas')}: ${hydratedCount}/${allCards.length}
-                        </span>
-                        <span class="badge bg-dark" style="font-size:0.67rem;">Patrón base: ${tier1Count}</span>
-                        ${bgRunning && !bgPaused
-                            ? '<button type="button" class="btn btn-sm btn-outline-secondary fw-bold" id="pv2-bg-pause-btn" style="font-size:0.7rem;"><i class="fa-solid fa-pause me-1"></i>Pausar 2º plano</button>'
-                            : ((State.explorerV2.bgNeedsDownloadQueue || []).length > 0 && !deepBusy
-                                ? '<button type="button" class="btn btn-sm btn-outline-primary fw-bold" id="pv2-bg-resume-btn" style="font-size:0.7rem;"><i class="fa-solid fa-play me-1"></i>Reanudar 2º plano</button>'
-                                : '')}
-                        ${pendingResort > 0 ? `<button type="button" class="btn btn-sm pv2-apply-resort-btn" id="pv2-apply-resort-btn"><i class="fa-solid fa-arrow-up-wide-short me-1"></i>Aplicar nuevo orden (${pendingResort} fichas)</button>` : ''}
-                        <label class="small fw-bold text-muted mb-0 ms-1" for="pv2-deep-limit-sel" style="font-size:0.7rem;">Lote:</label>
-                        <select id="pv2-deep-limit-sel" class="form-select form-select-sm" style="width:auto;font-size:0.72rem;padding:2px 24px 2px 8px;" ${deepBusy ? 'disabled' : ''}>
-                            <option value="15" ${deepLimit === 15 ? 'selected' : ''}>Top 15</option>
-                            <option value="25" ${deepLimit === 25 ? 'selected' : ''}>Top 25</option>
-                            <option value="40" ${deepLimit === 40 ? 'selected' : ''}>Top 40</option>
-                        </select>
-                        <button type="button" class="btn btn-sm btn-primary fw-bold" id="pv2-deep-run-btn" style="font-size:0.72rem;" ${deepBusy ? 'disabled' : ''}>
-                            ${deepBusy ? '<span class="spinner-border spinner-border-sm me-1"></span>Descargando...' : '<i class="fa-solid fa-cloud-arrow-down me-1"></i>Descargar más fichas'}
-                        </button>
-                        <span class="small fw-bold" style="font-size:0.69rem;color:#b91c1c;" title="El botón rojo en cada fila indica que su ficha ya está scrapeada y lista para abrir al instante">
-                            <i class="fa-solid fa-table-cells me-1"></i>Rojo = ficha scrapeada
-                        </span>
-                        ${(dp.total > 0 || dp.lastMsg) ? `
-                            ${dp.total > 0 ? `<div class="pv2-deep-progress" title="${esc(dp.lastMsg || '')}"><div class="pv2-deep-progress-bar" style="width:${pctProg}%"></div></div>` : ''}
-                            <span class="small fw-bold text-dark" style="font-size:0.68rem;">${esc(dp.lastMsg || '')}</span>
-                        ` : ''}
+                    <div class="pv2-verdict-box tone-${esc(dual.ahTone)} mb-2" style="grid-template-columns:1fr;">
+                        <div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="badge bg-dark" style="font-size:0.62rem;">VEREDICTO FAVORITO</span>
+                                <span class="fw-bold" style="font-size:0.94rem;">${esc(dual.ahSignal)}</span>
+                                ${dual.ahConf ? `<span class="badge bg-light text-dark border" style="font-size:0.62rem;">Confianza ${esc(dual.ahConf)}</span>` : ''}
+                                <span class="badge bg-light text-dark border" style="font-size:0.62rem;">N=${stats.n} / ${esc(data.total_candidates_scanned || 0)} escaneados</span>
+                            </div>
+                            <div class="text-muted mt-1" style="font-size:0.74rem;">${esc(dual.ahDesc)}</div>
+                            <div class="pv2-kpi-row mb-1">
+                                <span class="pv2-kpi-pill text-success">Fav Cubre: ${stats.fav_cover_pct}%</span>
+                                <span class="pv2-kpi-pill text-danger">No Fav Cubre: ${stats.dog_cover_pct}%</span>
+                                <span class="pv2-kpi-pill text-warning">Push: ${stats.push_pct}%</span>
+                                <span class="pv2-kpi-pill">1X2: ${stats.home_pct}% / ${stats.draw_pct}% / ${stats.away_pct}%</span>
+                                <span class="pv2-kpi-pill text-secondary">O/U ref: Over ${dual.overPct}% · ${stats.avg_goals} g/p</span>
+                            </div>
+                            <div class="pv2-prob-bar">
+                                <div class="pv2-prob-seg-fav" style="width:${stats.fav_cover_pct}%"></div>
+                                <div class="pv2-prob-seg-push" style="width:${stats.push_pct}%"></div>
+                                <div class="pv2-prob-seg-dog" style="width:${stats.dog_cover_pct}%"></div>
+                            </div>
+                        </div>
                     </div>
                     <div class="pv2-ws-tools">
                         <div class="d-flex flex-wrap gap-1 align-items-center">
-                            <span class="small fw-bold text-muted me-1" style="font-size:0.7rem;">Filtrar fichas:</span>
+                            <span class="small fw-bold text-muted me-1" style="font-size:0.7rem;">Filtrar por Favorito / Mov:</span>
                             ${allChips.map(ch => `<button type="button" class="pv2-filter-chip ${activeFilter === ch.id ? 'is-active' : ''}" data-pv2-ws-filter="${esc(ch.id)}">${esc(ch.label)}</button>`).join('')}
                         </div>
                         <div class="d-flex flex-wrap gap-1 align-items-center">
-                            <button type="button" class="pv2-ws-drawer-btn ${d === 'ladder' ? 'is-active' : ''}" data-pv2-ws-drawer="ladder"><i class="fa-solid fa-stairs me-1"></i>Escalera</button>
-                            <button type="button" class="pv2-ws-drawer-btn ${d === 'matrix' ? 'is-active' : ''}" data-pv2-ws-drawer="matrix"><i class="fa-solid fa-table-cells-large me-1"></i>Matriz 2×2 + Comunes</button>
-                            <button type="button" class="pv2-ws-drawer-btn ${d === 'antitrap' ? 'is-active' : ''}" data-pv2-ws-drawer="antitrap"><i class="fa-solid fa-radar me-1"></i>Anti-Trampa</button>
+                            <button type="button" class="pv2-ws-drawer-btn ${d === 'ladder' ? 'is-active' : ''}" data-pv2-ws-drawer="ladder"><i class="fa-solid fa-stairs me-1"></i>Desglose por Corte</button>
                         </div>
                     </div>
                     ${activeOuPills.length ? `
@@ -2204,22 +2363,12 @@
                 deactivateExplorerV2();
             }
         });
-        ws.querySelector('#pv2-bg-pause-btn')?.addEventListener('click', pauseBackgroundHydration);
-        ws.querySelector('#pv2-bg-resume-btn')?.addEventListener('click', resumeBackgroundHydration);
-        ws.querySelector('#pv2-apply-resort-btn')?.addEventListener('click', applyDeepRescoreSortAndRender);
         ws.querySelectorAll('[data-pv2-clear-ou-key]').forEach(el => {
             el.addEventListener('click', () => {
                 clearOuFilters(el.getAttribute('data-pv2-clear-ou-key'));
             });
         });
         ws.querySelector('#pv2-clear-all-ou-btn')?.addEventListener('click', () => clearOuFilters());
-        ws.querySelector('#pv2-deep-limit-sel')?.addEventListener('change', (e) => {
-            State.explorerV2.deepLimit = Number(e.target.value) || 15;
-        });
-        ws.querySelector('#pv2-deep-run-btn')?.addEventListener('click', () => {
-            const selVal = ws.querySelector('#pv2-deep-limit-sel')?.value;
-            runDeepDownloadAndRescore(selVal || State.explorerV2.deepLimit || 15, false);
-        });
         ws.querySelectorAll('[data-pv2-ws-filter]').forEach(el => {
             el.addEventListener('click', () => {
                 const next = el.getAttribute('data-pv2-ws-filter');
@@ -2269,7 +2418,7 @@
                 <div class="pv2-ws">
                     <div class="pv2-ws-body text-center py-4">
                         <div class="spinner-border text-primary" role="status"></div>
-                        <div class="fw-bold mt-2">Cargando Búsqueda Patrón 2.0 (AH + Líneas O/U + H2H + Indirectas + Col3)...</div>
+                        <div class="fw-bold mt-2">Cargando Patrón 2.0 (Último H2H + Movimiento AH + Último del Favorito)...</div>
                     </div>
                 </div>
             `;
@@ -2313,9 +2462,6 @@
             if (typeof bridge.setResults === 'function') {
                 bridge.setResults(cards);
             }
-
-            // Arrancar hidratación silenciosa en segundo plano (SQLite inmediato + lotes web de 4)
-            startBackgroundFichaHydration(State.explorerV2.bgTargetTotal || 20, false);
         } catch (err) {
             if (ws) {
                 ws.innerHTML = `
@@ -2351,26 +2497,25 @@
         if (!p) return '';
         const sim = Number(p.similarity_pct || 0);
         const pillCls = sim >= 75 ? 'pv2-sim-pill--high' : (sim >= 65 ? 'pv2-sim-pill--mid' : 'pv2-sim-pill--low');
-        const pl = p.pillars || {};
         const tierBadge = Number(p.pattern_tier) === 1
-            ? '<span class="pv2-pillar-chip pv2-pillar-chip--good">BASE ✓</span>'
-            : (Number(p.pattern_tier) === 2 ? '<span class="pv2-pillar-chip pv2-pillar-chip--mid">Cercano</span>' : '<span class="pv2-pillar-chip pv2-pillar-chip--low">Bucket AH</span>');
-        const isHydrated = Boolean(p.ficha_hydrated || isExplorerFichaScraped(item));
-        const fichaBadge = isHydrated
-            ? '<span class="pv2-pillar-chip pv2-pillar-chip--scraped">Scrapeada ✓</span>'
-            : '<span class="pv2-pillar-chip pv2-pillar-chip--low">Pend. ficha</span>';
+            ? '<span class="pv2-pillar-chip pv2-pillar-chip--good">H2H + FAV ✓</span>'
+            : (Number(p.pattern_tier) === 2 ? '<span class="pv2-pillar-chip pv2-pillar-chip--mid">H2H + Fav Parcial</span>' : '<span class="pv2-pillar-chip pv2-pillar-chip--low">Solo H2H / Relajado</span>');
 
-        const venTitle = [p.home_venue_summary, p.away_venue_summary].filter(Boolean).join(' · ');
-        const pillarsList = [
-            _pillarChipHtml('P', pl.core_pct),
-            _pillarChipHtml('OU', pl.ou_pct),
-            _pillarChipHtml('H2H', pl.h2h_pct),
-            _pillarChipHtml('IND', pl.ind_pct),
-            _pillarChipHtml('C3', pl.col3_pct),
-        ];
-        if (isHydrated) {
-            pillarsList.push(_pillarChipHtml('FCH', pl.ficha_pct, venTitle));
-        }
+        const h2hMovChip = p.h2h_exact_mov_match
+            ? '<span class="pv2-pillar-chip pv2-pillar-chip--good" title="Movimiento exacto del último H2H">H2H Exacto ✓</span>'
+            : (p.h2h_mov_match
+                ? '<span class="pv2-pillar-chip pv2-pillar-chip--good" title="Mismo movimiento de H2H">H2H Mov ✓</span>'
+                : '<span class="pv2-pillar-chip pv2-pillar-chip--low">H2H Mov</span>');
+        const h2hCovChip = p.h2h_cover_match
+            ? '<span class="pv2-pillar-chip pv2-pillar-chip--good" title="Misma cobertura en último H2H">H2H Cov ✓</span>'
+            : '<span class="pv2-pillar-chip pv2-pillar-chip--low">H2H Cov</span>';
+        const favWdlChip = p.fav_prev_wdl_match
+            ? `<span class="pv2-pillar-chip pv2-pillar-chip--good" title="Mismo resultado último del favorito">Fav ${esc(p.fav_prev_wdl || 'Res')} ✓</span>`
+            : `<span class="pv2-pillar-chip pv2-pillar-chip--low">Fav ${esc(p.fav_prev_wdl || '-')}</span>`;
+        const favAhChip = p.fav_prev_ah_match
+            ? `<span class="pv2-pillar-chip pv2-pillar-chip--good" title="Mismo AH previo del favorito">Fav AH ✓</span>`
+            : '<span class="pv2-pillar-chip pv2-pillar-chip--low">Fav AH</span>';
+
         const topReasons = (p.matched_reasons || []).slice(0, 2)
             .map(r => `<span class="pv2-sim-reason-chip">${esc(r)}</span>`).join('');
         const divHtml = (p.divergences && p.divergences.length)
@@ -2378,11 +2523,11 @@
             : '';
 
         return `
-            <div class="pv2-sim-box" title="Núcleo ${pl.core_pct ?? '-'}% · O/U ${pl.ou_pct ?? '-'}% · H2H ${pl.h2h_pct ?? '-'}% · Indirectas ${pl.ind_pct ?? '-'}% · Col3 ${pl.col3_pct ?? '-'}%${isHydrated ? ` · Ficha 10p ${pl.ficha_pct ?? '-'}% (${venTitle})` : ''}">
+            <div class="pv2-sim-box" title="H2H ${esc(p.last_h2h_movement || '-')} (${esc(p.last_h2h_cover || '-')}) · Fav Prev ${esc(p.fav_prev_wdl || '-')} (AH ${p.fav_prev_ah ?? '-'})">
                 <span class="pv2-sim-pill ${pillCls}">#${p.rank} · ${sim}% SIM</span>
                 <div class="pv2-sim-mini-bar"><span style="width:${Math.min(100, Math.max(0, sim))}%"></span></div>
-                <div class="pv2-pillar-strip">${tierBadge}${fichaBadge}</div>
-                <div class="pv2-pillar-strip">${pillarsList.join('')}</div>
+                <div class="pv2-pillar-strip">${tierBadge}</div>
+                <div class="pv2-pillar-strip">${h2hMovChip}${h2hCovChip}${favWdlChip}${favAhChip}</div>
                 ${topReasons ? `<div class="pv2-sim-reasons">${topReasons}</div>` : ''}
                 ${divHtml}
             </div>
@@ -2408,6 +2553,9 @@
         matchesOuNodeFilter,
         matchesActiveOuColumnFilters,
         readOuFiltersFromDom,
+        syncOuFilterTargetOptionLabels,
+        ouBucket,
+        extractNodeOuInfo,
         onOuFilterChange,
         clearOuFilters,
         syncExplorerV2Stats,

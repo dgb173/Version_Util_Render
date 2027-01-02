@@ -885,7 +885,7 @@ body.pv2-explorer-active #explorer-team-tags-bar {
     margin-top: 3px;
     padding-top: 3px;
     border-top: 1px dashed #cbd5e1;
-    display: flex;
+    display: flex !important;
     flex-direction: column;
     gap: 2px;
 }
@@ -905,6 +905,50 @@ body.pv2-explorer-active #explorer-team-tags-bar {
     background-color: #e0f2fe !important;
     color: #075985 !important;
     box-shadow: 0 0 0 1px rgba(2, 132, 199, 0.28);
+}
+
+.own-ah-filter-select {
+    width: 100%;
+    font-size: 0.66rem !important;
+    font-weight: 700;
+    padding: 1px 3px !important;
+    height: 21px;
+    border: 1px solid #86efac !important;
+    border-radius: 4px !important;
+    background-color: #f8fafc !important;
+    color: #0f172a !important;
+}
+.own-ah-filter-select.is-active-filter {
+    border-color: #16a34a !important;
+    background-color: #dcfce7 !important;
+    color: #166534 !important;
+    box-shadow: 0 0 0 1px rgba(22, 163, 74, 0.28);
+}
+
+.own-ah-mini-badge {
+    display: inline-block;
+    font-size: 0.54rem;
+    font-weight: 800;
+    padding: 0 4px;
+    border-radius: 4px;
+    line-height: 1.25;
+    margin-left: 3px;
+    vertical-align: middle;
+}
+.own-ah-mini-badge--cover {
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #86efac;
+}
+.own-ah-mini-badge--push {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+}
+.own-ah-mini-badge--lose {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
 }
 
 .pv2-ou-badge--fallback {

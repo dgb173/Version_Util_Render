@@ -27,10 +27,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .pattern_search import normalize_ah_bucket, explore_matches
+from .team_name_utils import normalize_team_key as _util_norm_team_key, same_team_name as _util_same_team_name
 try:
     from . import explorer_archive
 except Exception:
     explorer_archive = None
+try:
+    from . import render_pattern_store
+except Exception:
+    render_pattern_store = None
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 APP_DB_PATH = Path(os.getenv("APP_SQLITE_PATH", str(PROJECT_ROOT / "data" / "app_data.db")))
@@ -67,25 +72,11 @@ def _read_only_sqlite(path: Path) -> Optional[sqlite3.Connection]:
 
 
 def _norm_team(name: Any) -> str:
-    raw = str(name or "").strip().lower()
-    if not raw:
-        return ""
-    raw = unicodedata.normalize("NFKD", raw)
-    raw = "".join(ch for ch in raw if not unicodedata.combining(ch))
-    raw = re.sub(r"[^a-z0-9\s]", " ", raw)
-    return re.sub(r"\s+", " ", raw).strip()
+    return _util_norm_team_key(name, keep_spaces=True)
 
 
 def _same_team(left: Any, right: Any) -> bool:
-    a = _norm_team(left)
-    b = _norm_team(right)
-    if not a or not b:
-        return False
-    if a == b:
-        return True
-    if len(a) >= 4 and len(b) >= 4:
-        return a in b or b in a
-    return False
+    return _util_same_team_name(left, right, min_substr_len=4)
 
 
 def _parse_score(raw: Any) -> Optional[Tuple[int, int]]:
@@ -132,6 +123,23 @@ def _parse_ou(raw: Any) -> Optional[float]:
     if val is None or val <= 0.4 or val > 10.0:
         return None
     return val
+
+
+def _ou_bucket(val: Any) -> Optional[float]:
+    """Agrupa las líneas de goles en escalones universales (X.0 exacto; .25/.5/.75 → X.5)."""
+    v = val if isinstance(val, (int, float)) and not isinstance(val, bool) else _parse_ou(val)
+    if v is None:
+        return None
+    v = float(v)
+    if v <= 0:
+        return None
+    base = math.floor(v)
+    dec = v - base
+    if 0.24 <= dec <= 0.76:
+        return float(base) + 0.5
+    if dec < 0.24:
+        return float(base)
+    return float(base + 1)
 
 
 def _format_ah(val: Optional[float]) -> str:
@@ -1071,6 +1079,9 @@ def _is_valid_archive_index(path: Path, src_mtime_ns: int) -> bool:
     if conn is None:
         return False
     try:
+        ver_row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version' LIMIT 1").fetchone()
+        if not ver_row or str(ver_row["value"]) != "2":
+            return False
         row = conn.execute("SELECT COUNT(*) AS cnt FROM sigs").fetchone()
         return bool(row and int(row["cnt"] or 0) > 0)
     except Exception:
@@ -1171,6 +1182,7 @@ def build_archive_signature_index(dest_path: Optional[Path] = None, force: bool 
                 gc.collect()
 
         dst_conn.execute("CREATE INDEX idx_sigs_bucket ON sigs(ah_bucket)")
+        dst_conn.execute("INSERT OR REPLACE INTO meta VALUES ('schema_version', '2')")
         dst_conn.execute("INSERT OR REPLACE INTO meta VALUES ('total_count', ?)", (str(total_valid),))
         dst_conn.execute("INSERT OR REPLACE INTO meta VALUES ('source_mtime_ns', ?)", (str(src_mtime_ns),))
         dst_conn.commit()
@@ -1369,6 +1381,109 @@ def _fetch_h2h_payloads_bulk(match_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     return out
 
 
+_CARDS_SCHEMA_CACHE: Dict[str, Tuple[int, bool]] = {}
+
+
+def _resolve_cards_db_path() -> Optional[Path]:
+    if CARDS_DB_PATH.exists():
+        return CARDS_DB_PATH
+    if render_pattern_store is not None:
+        return render_pattern_store.ensure_explorer_cards_db()
+    return None
+
+
+def _cards_db_has_ah_bucket_index(cards_path: Optional[Path]) -> bool:
+    if cards_path is None or not cards_path.exists():
+        return False
+    try:
+        mtime_ns = cards_path.stat().st_mtime_ns
+    except OSError:
+        return False
+    key = str(cards_path)
+    cached = _CARDS_SCHEMA_CACHE.get(key)
+    if cached is not None and cached[0] == mtime_ns:
+        return cached[1]
+    conn = _read_only_sqlite(cards_path)
+    if conn is None:
+        return False
+    try:
+        cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(cards)").fetchall()}
+        has_col = ("ah_bucket" in cols)
+        _CARDS_SCHEMA_CACHE[key] = (mtime_ns, has_col)
+        return has_col
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+
+def _query_cards_db_by_bucket(
+    cards_path: Path,
+    target_bucket: float,
+    target_ah: float,
+) -> Tuple[List[Tuple[str, Dict[str, Any]]], int]:
+    """Consulta Low-RAM sobre `explorer_cards_render.sqlite` filtrando directo por `ah_bucket`."""
+    conn = _read_only_sqlite(cards_path)
+    if conn is None:
+        return [], 0
+    pool_raw: List[Tuple[str, Dict[str, Any]]] = []
+    total_scanned = 0
+    try:
+        try:
+            meta_row = conn.execute("SELECT value FROM pv2_meta WHERE key = 'total_count' LIMIT 1").fetchone()
+            if meta_row and meta_row["value"]:
+                total_scanned = int(meta_row["value"])
+        except Exception:
+            total_scanned = 0
+        if not total_scanned:
+            cnt_row = conn.execute("SELECT COUNT(*) AS cnt FROM cards WHERE ah_bucket IS NOT NULL").fetchone()
+            total_scanned = int(cnt_row["cnt"] or 0) if cnt_row else 0
+
+        rows = conn.execute(
+            "SELECT match_id, doc FROM cards WHERE ah_bucket = ?",
+            (target_bucket,),
+        ).fetchall()
+        for r in rows:
+            try:
+                doc = json.loads(r["doc"])
+            except Exception:
+                continue
+            if isinstance(doc, dict):
+                pool_raw.append((str(r["match_id"]), doc))
+
+        if len(pool_raw) < 35:
+            avail_buckets = [
+                float(row["ah_bucket"])
+                for row in conn.execute("SELECT DISTINCT ah_bucket FROM cards WHERE ah_bucket IS NOT NULL").fetchall()
+                if row["ah_bucket"] is not None
+            ]
+            same_sign_buckets = sorted(
+                (b for b in avail_buckets if b != target_bucket and (
+                    (target_ah > 0.01 and b > 0)
+                    or (target_ah < -0.01 and b < 0)
+                    or (abs(target_ah) <= 0.01 and abs(b) <= 0.51)
+                )),
+                key=lambda b: abs(b - target_bucket),
+            )
+            for b in same_sign_buckets:
+                extra_rows = conn.execute(
+                    "SELECT match_id, doc FROM cards WHERE ah_bucket = ?",
+                    (b,),
+                ).fetchall()
+                for r in extra_rows:
+                    try:
+                        doc = json.loads(r["doc"])
+                    except Exception:
+                        continue
+                    if isinstance(doc, dict):
+                        pool_raw.append((str(r["match_id"]), doc))
+                if len(pool_raw) >= 500:
+                    break
+    finally:
+        conn.close()
+    return pool_raw, total_scanned
+
+
 def _fetch_explorer_cards_bulk(
     match_ids: List[str],
     fallback_payloads: Optional[Dict[str, Dict[str, Any]]] = None,
@@ -1379,7 +1494,8 @@ def _fetch_explorer_cards_bulk(
         return {}
 
     out: Dict[str, Dict[str, Any]] = {}
-    conn = _read_only_sqlite(CARDS_DB_PATH)
+    cards_path = _resolve_cards_db_path()
+    conn = _read_only_sqlite(cards_path) if cards_path is not None else None
     if conn is not None:
         try:
             chunk_size = 400
@@ -1554,6 +1670,16 @@ def _build_cards_cache() -> None:
             conn.close()
 
 
+def _parse_movement_pair(raw_mov: Any) -> Tuple[Optional[float], Optional[float]]:
+    if not raw_mov or raw_mov == "N/A":
+        return None, None
+    s = str(raw_mov).replace(",", ".")
+    m = re.search(r"([+-]?\d*\.?\d+)\s*(?:→|->|\ba\b|\bto\b)\s*([+-]?\d*\.?\d+)", s)
+    if not m:
+        return None, None
+    return _parse_ah(m.group(1)), _parse_ah(m.group(2))
+
+
 def _parse_mov_direction(raw_mov: Any, is_general: bool = False) -> Optional[str]:
     if not raw_mov or raw_mov == "N/A":
         return None
@@ -1571,6 +1697,401 @@ def _parse_mov_direction(raw_mov: Any, is_general: bool = False) -> Optional[str
         a1, a2 = abs(b1), abs(b2)
         return "UP" if a2 > a1 else ("DOWN" if a2 < a1 else "SAME")
     return "UP" if b2 > b1 else ("DOWN" if b2 < b1 else "SAME")
+
+
+def _valid_iso_date(raw: Any) -> Optional[str]:
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    if not s or s.upper() in ("N/A", "NONE", "NULL") or s == "-":
+        return None
+    m_iso = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})", s)
+    if m_iso:
+        return f"{int(m_iso.group(1)):04d}-{int(m_iso.group(2)):02d}-{int(m_iso.group(3)):02d}"
+    m_lat4 = re.match(r"^(\d{1,2})[-/](\d{1,2})[-/](\d{4})", s)
+    if m_lat4:
+        return f"{int(m_lat4.group(3)):04d}-{int(m_lat4.group(2)):02d}-{int(m_lat4.group(1)):02d}"
+    m_lat2 = re.match(r"^(\d{1,2})[-/](\d{1,2})[-/](\d{2})(?!\d)", s)
+    if m_lat2:
+        yy = int(m_lat2.group(3))
+        year = (2000 + yy) if yy < 80 else (1900 + yy)
+        return f"{year:04d}-{int(m_lat2.group(2)):02d}-{int(m_lat2.group(1)):02d}"
+    return None
+
+
+def _is_valid_h2h_node(node: Any) -> bool:
+    if not isinstance(node, dict):
+        return False
+    mov_dir = node.get("mov_dir") or node.get("mov_direction")
+    if mov_dir in ("UP", "DOWN", "SAME"):
+        return True
+    cov = _collapse_cover_3(node.get("cover") or node.get("real_wdl"))
+    if cov is not None:
+        return True
+    mov = str(node.get("movement") or "").strip()
+    if mov and mov != "N/A":
+        return True
+    if _parse_score(node.get("score") or node.get("result")) is not None:
+        return True
+    return False
+
+
+def _wdl_to_short(wdl_raw: Any) -> Optional[str]:
+    """Convierte códigos WDL desde perspectiva del equipo en W / D / L."""
+    if not wdl_raw:
+        return None
+    s = str(wdl_raw).strip().upper()
+    if s in ("HOME_WIN", "W", "WIN", "GANO", "GANÓ", "V"):
+        return "W"
+    if s in ("DRAW", "D", "EMPATE", "EMPATO", "EMPATÓ", "E"):
+        return "D"
+    if s in ("AWAY_WIN", "L", "LOSS", "LOSE", "PERDIO", "PERDIÓ"):
+        return "L"
+    return None
+
+
+def _resolve_last_h2h(st_node: Any, ge_node: Any, ah: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    has_st = _is_valid_h2h_node(st_node)
+    has_ge = _is_valid_h2h_node(ge_node)
+    if not has_st and not has_ge:
+        return None
+
+    venue: str
+    chosen: Dict[str, Any]
+    if has_st and has_ge:
+        d_st = _valid_iso_date(st_node.get("date"))
+        d_ge = _valid_iso_date(ge_node.get("date"))
+        sc_st = _parse_score(st_node.get("score") or st_node.get("result"))
+        sc_ge = _parse_score(ge_node.get("score") or ge_node.get("result"))
+        # Mismo partido duplicado en stadium y general -> usar STADIUM para evitar conflicto invertido
+        if d_st and d_ge and d_st == d_ge and (sc_st == sc_ge or sc_st is None or sc_ge is None):
+            venue, chosen = "STADIUM", st_node
+        elif d_st and d_ge:
+            venue, chosen = ("GENERAL", ge_node) if d_ge > d_st else ("STADIUM", st_node)
+        elif d_ge and not d_st:
+            venue, chosen = "GENERAL", ge_node
+        elif d_st and not d_ge:
+            venue, chosen = "STADIUM", st_node
+        else:
+            st_has_sig = bool(st_node.get("mov_dir") or st_node.get("mov_direction") or st_node.get("cover") or st_node.get("real_wdl"))
+            ge_has_sig = bool(ge_node.get("mov_dir") or ge_node.get("mov_direction") or ge_node.get("cover") or ge_node.get("real_wdl"))
+            if ge_has_sig and not st_has_sig:
+                venue, chosen = "GENERAL", ge_node
+            else:
+                venue, chosen = "STADIUM", st_node
+    elif has_st:
+        venue, chosen = "STADIUM", st_node
+    else:
+        venue, chosen = "GENERAL", ge_node
+
+    is_gen = (venue == "GENERAL")
+    raw_mov = chosen.get("movement")
+    movement = str(raw_mov).strip() if (raw_mov and str(raw_mov).strip() != "N/A") else None
+    s_ah, e_ah = _parse_movement_pair(movement)
+    if s_ah is None and chosen.get("start_ah") is not None:
+        s_ah = _parse_ah(chosen.get("start_ah"))
+    if e_ah is None and chosen.get("end_ah") is not None:
+        e_ah = _parse_ah(chosen.get("end_ah"))
+    if e_ah is None and ah is not None:
+        e_ah = ah
+    start_bucket = float(normalize_ah_bucket(s_ah)) if s_ah is not None else chosen.get("start_bucket")
+    end_bucket = float(normalize_ah_bucket(e_ah)) if e_ah is not None else chosen.get("end_bucket")
+    mov_dir = chosen.get("mov_dir") or chosen.get("mov_direction") or _parse_mov_direction(movement, is_general=is_gen)
+    cover = _collapse_cover_3(chosen.get("cover") or chosen.get("real_wdl"))
+    sc = _parse_score(chosen.get("score") or chosen.get("result"))
+    if cover is None and sc is not None and ah is not None:
+        fav_is_loc = ah > 0
+        fav_diff = ((sc[1] - sc[0]) if fav_is_loc else (sc[0] - sc[1])) if is_gen else ((sc[0] - sc[1]) if fav_is_loc else (sc[1] - sc[0]))
+        cover = "COVER" if fav_diff > abs(ah) else ("NO_COVER" if fav_diff < abs(ah) else "PUSH")
+
+    # Expresar también el movimiento H2H desde la perspectiva del favorito actual
+    fav_start_ah = None
+    fav_end_ah = None
+    if ah is not None and abs(ah) > 0.005:
+        fav_end_ah = abs(float(e_ah)) if e_ah is not None else abs(float(ah))
+        if s_ah is not None:
+            if ah > 0:
+                fav_start_ah = -float(s_ah) if is_gen else float(s_ah)
+            else:
+                fav_start_ah = float(s_ah) if is_gen else -float(s_ah)
+
+    mov_display = movement
+    if s_ah is not None and e_ah is not None:
+        mov_display = f"{_format_ah(s_ah)} → {_format_ah(e_ah)}"
+    mov_delta = round(float(e_ah) - float(s_ah), 2) if (s_ah is not None and e_ah is not None) else None
+
+    return {
+        "venue": venue,
+        "mov_dir": mov_dir,
+        "cover": cover,
+        "movement": movement,
+        "movement_display": mov_display,
+        "start_ah": s_ah,
+        "end_ah": e_ah,
+        "start_bucket": float(start_bucket) if start_bucket is not None else None,
+        "end_bucket": float(end_bucket) if end_bucket is not None else None,
+        "mov_delta": mov_delta,
+        "fav_h2h_start_ah": fav_start_ah,
+        "fav_h2h_end_ah": fav_end_ah,
+        "date": _valid_iso_date(chosen.get("date")),
+        "score": chosen.get("score") or chosen.get("result"),
+    }
+
+
+def _resolve_fav_prev(obj: Any, ah: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    if not isinstance(obj, dict):
+        return None
+    fav_side = _get_favorite_side(ah)
+    if fav_side == "EVEN":
+        return None
+
+    node_key = "prev_home" if fav_side == "HOME" else "prev_away"
+    default_is_home = (fav_side == "HOME")
+    node = obj.get(node_key)
+    node = node if isinstance(node, dict) else {}
+
+    # Determinar si el favorito jugó en casa en su partido anterior
+    if isinstance(node.get("team_is_home"), bool):
+        team_is_home = node["team_is_home"]
+    else:
+        cand = obj.get("candidate") if isinstance(obj.get("candidate"), dict) else {}
+        target_team = cand.get("home" if fav_side == "HOME" else "away") or obj.get("home" if fav_side == "HOME" else "away") or ""
+        n_home = node.get("home_team") or node.get("home") or ""
+        n_away = node.get("away_team") or node.get("away") or ""
+        if target_team and _same_team(target_team, n_home):
+            team_is_home = True
+        elif target_team and _same_team(target_team, n_away):
+            team_is_home = False
+        else:
+            team_is_home = default_is_home
+
+    wdl_result = _wdl_to_short(node.get("wdl") or node.get("wdl_result"))
+    if wdl_result is None and node.get("score"):
+        sc_n = _parse_score(node.get("score"))
+        if sc_n:
+            diff_n = (sc_n[0] - sc_n[1]) if team_is_home else (sc_n[1] - sc_n[0])
+            wdl_result = "W" if diff_n > 0 else ("L" if diff_n < 0 else "D")
+
+    score_raw = node.get("score")
+
+    fp = obj.get("favorite_previous")
+    if isinstance(fp, dict):
+        tml = _parse_ah(fp.get("team_market_line"))
+        bkt = float(normalize_ah_bucket(tml)) if tml is not None else fp.get("ah_bucket")
+        cov = _collapse_cover_3(fp.get("cover") or fp.get("cover_result"))
+        mov = fp.get("mov_dir") or fp.get("movement_direction")
+        fp_wdl = _wdl_to_short(fp.get("wdl_result") or fp.get("wdl")) or wdl_result
+        if not mov and bkt is not None and ah is not None:
+            b_now = abs(float(normalize_ah_bucket(ah)))
+            mov = "SAME" if abs(b_now - float(bkt)) < 0.01 else ("UP" if b_now > float(bkt) else "DOWN")
+        if bkt is not None or cov is not None or fp_wdl is not None:
+            return {
+                "team_market_line": tml,
+                "ah_bucket": float(bkt) if bkt is not None else None,
+                "cover": cov,
+                "mov_dir": mov,
+                "wdl_result": fp_wdl,
+                "score": fp.get("score") or score_raw,
+            }
+
+    if not node:
+        return None
+
+    p_ah = _parse_ah(node.get("ah"))
+    tml = (p_ah if team_is_home else -p_ah) if p_ah is not None else None
+    bkt = float(normalize_ah_bucket(tml)) if tml is not None else None
+    cov = _collapse_cover_3(node.get("cover") or node.get("cover_result"))
+    mov = node.get("mov_dir") or node.get("movement_direction")
+    if not mov and bkt is not None and ah is not None:
+        b_now = abs(float(normalize_ah_bucket(ah)))
+        mov = "SAME" if abs(b_now - bkt) < 0.01 else ("UP" if b_now > bkt else "DOWN")
+
+    if bkt is None and cov is None and wdl_result is None:
+        return None
+    return {
+        "team_market_line": tml,
+        "ah_bucket": bkt,
+        "cover": cov,
+        "mov_dir": mov,
+        "wdl_result": wdl_result,
+        "score": score_raw,
+    }
+
+
+def _classify_pattern_tier(
+    target_ah: Optional[float],
+    target_bucket: float,
+    target_last_h2h: Optional[Dict[str, Any]],
+    target_fav_prev: Optional[Dict[str, Any]],
+    target_ph: Optional[Dict[str, Any]],
+    target_pa: Optional[Dict[str, Any]],
+    cand_ah: Optional[float],
+    cand_last_h2h: Optional[Dict[str, Any]],
+    cand_fav_prev: Optional[Dict[str, Any]],
+    cand_ph: Optional[Dict[str, Any]],
+    cand_pa: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Clasificación pura Patrón 2.0: Favorito + Último H2H (mov específico + cubre) + Último Fav (resultado + AH/mov)."""
+    t_side = _get_favorite_side(target_ah)
+    c_side = _get_favorite_side(cand_ah)
+    c_bucket = float(normalize_ah_bucket(cand_ah)) if cand_ah is not None else None
+    same_bucket = (
+        c_bucket is not None
+        and abs(c_bucket - float(target_bucket)) < 0.01
+        and t_side == c_side
+    )
+    exact_ah = (
+        target_ah is not None
+        and cand_ah is not None
+        and abs(float(target_ah) - float(cand_ah)) < 0.01
+        and t_side == c_side
+    )
+
+    has_t_h2h = bool(
+        isinstance(target_last_h2h, dict)
+        and (
+            target_last_h2h.get("mov_dir")
+            or target_last_h2h.get("cover")
+            or target_last_h2h.get("start_ah") is not None
+        )
+    )
+    h2h_venue_ok = False
+    h2h_exact_mov_ok = False
+    h2h_bucket_mov_ok = False
+    h2h_mov_ok = False
+    h2h_dir_only_ok = False
+    h2h_cover_ok = False
+
+    if has_t_h2h and same_bucket and isinstance(cand_last_h2h, dict):
+        venue_req = target_last_h2h.get("venue")
+        mov_req = target_last_h2h.get("mov_dir")
+        cov_req = target_last_h2h.get("cover")
+        ts_ah = target_last_h2h.get("start_ah")
+        te_ah = target_last_h2h.get("end_ah") if target_last_h2h.get("end_ah") is not None else target_ah
+        ts_bkt = target_last_h2h.get("start_bucket")
+
+        cs_ah = cand_last_h2h.get("start_ah")
+        ce_ah = cand_last_h2h.get("end_ah") if cand_last_h2h.get("end_ah") is not None else cand_ah
+        cs_bkt = cand_last_h2h.get("start_bucket")
+
+        h2h_venue_ok = (cand_last_h2h.get("venue") == venue_req)
+        if h2h_venue_ok:
+            h2h_dir_only_ok = (mov_req is None) or (cand_last_h2h.get("mov_dir") == mov_req)
+            h2h_cover_ok = (cov_req is None) or (cand_last_h2h.get("cover") == cov_req)
+
+            if ts_ah is not None and cs_ah is not None and abs(float(ts_ah) - float(cs_ah)) < 0.01:
+                if te_ah is not None and ce_ah is not None and abs(float(te_ah) - float(ce_ah)) < 0.01:
+                    h2h_exact_mov_ok = True
+                elif exact_ah:
+                    h2h_exact_mov_ok = True
+
+            if h2h_dir_only_ok:
+                if ts_bkt is not None and cs_bkt is not None:
+                    h2h_bucket_mov_ok = abs(float(ts_bkt) - float(cs_bkt)) < 0.01
+                elif ts_bkt is None:
+                    h2h_bucket_mov_ok = True
+
+            h2h_mov_ok = h2h_exact_mov_ok or h2h_bucket_mov_ok
+
+    h2h_anchor_ok = (same_bucket and h2h_venue_ok and h2h_mov_ok and h2h_cover_ok) if has_t_h2h else False
+    h2h_relaxed_ok = (same_bucket and h2h_venue_ok and h2h_dir_only_ok and h2h_cover_ok) if has_t_h2h else False
+
+    has_t_fp = bool(
+        isinstance(target_fav_prev, dict)
+        and (
+            target_fav_prev.get("wdl_result") is not None
+            or target_fav_prev.get("ah_bucket") is not None
+            or target_fav_prev.get("cover") is not None
+        )
+    )
+    fav_prev_wdl_ok = False
+    fav_prev_ah_ok = False
+    fav_prev_exact_ah_ok = False
+    fav_prev_mov_ok = False
+    fav_prev_cov_ok = False
+    fav_prev_full_ok = False
+    fav_prev_partial_ok = False
+
+    if has_t_fp and isinstance(cand_fav_prev, dict):
+        req_wdl = target_fav_prev.get("wdl_result")
+        req_bkt = target_fav_prev.get("ah_bucket")
+        req_tml = target_fav_prev.get("team_market_line")
+        req_mov = target_fav_prev.get("mov_dir")
+        req_cov = target_fav_prev.get("cover")
+
+        fav_prev_wdl_ok = (req_wdl is None) or (cand_fav_prev.get("wdl_result") == req_wdl)
+        c_bkt = cand_fav_prev.get("ah_bucket")
+        c_tml = cand_fav_prev.get("team_market_line")
+        fav_prev_ah_ok = (req_bkt is None) or (c_bkt is not None and abs(float(c_bkt) - float(req_bkt)) < 0.01)
+        fav_prev_exact_ah_ok = bool(
+            req_tml is not None and c_tml is not None and abs(float(c_tml) - float(req_tml)) < 0.01
+        )
+        fav_prev_mov_ok = (req_mov is None) or (cand_fav_prev.get("mov_dir") == req_mov)
+        fav_prev_cov_ok = (req_cov is None) or (cand_fav_prev.get("cover") == req_cov)
+
+        has_wdl_req = req_wdl is not None
+        has_ah_req = req_bkt is not None
+        if has_wdl_req and has_ah_req:
+            fav_prev_full_ok = fav_prev_wdl_ok and fav_prev_ah_ok
+            fav_prev_partial_ok = fav_prev_wdl_ok or fav_prev_ah_ok
+        elif has_wdl_req:
+            fav_prev_full_ok = fav_prev_wdl_ok
+            fav_prev_partial_ok = fav_prev_wdl_ok
+        elif has_ah_req:
+            fav_prev_full_ok = fav_prev_ah_ok
+            fav_prev_partial_ok = fav_prev_ah_ok
+        else:
+            fav_prev_full_ok = fav_prev_cov_ok
+            fav_prev_partial_ok = fav_prev_cov_ok
+    elif not has_t_fp and t_side == "EVEN":
+        # En partidos AH 0 sin favorito claro, comprobar el último resultado del local como referencia
+        t_ph_wdl = _wdl_to_short(target_ph.get("wdl")) if isinstance(target_ph, dict) else None
+        c_ph_wdl = _wdl_to_short(cand_ph.get("wdl")) if isinstance(cand_ph, dict) else None
+        if t_ph_wdl and c_ph_wdl:
+            fav_prev_wdl_ok = (t_ph_wdl == c_ph_wdl)
+            fav_prev_full_ok = fav_prev_wdl_ok
+            fav_prev_partial_ok = fav_prev_wdl_ok
+
+    if has_t_h2h:
+        if h2h_anchor_ok and fav_prev_full_ok:
+            tier = 1
+        elif h2h_anchor_ok and fav_prev_partial_ok:
+            tier = 2
+        elif h2h_anchor_ok or (h2h_relaxed_ok and fav_prev_full_ok):
+            tier = 3
+        else:
+            tier = 0
+    else:
+        if same_bucket and fav_prev_full_ok and fav_prev_mov_ok and fav_prev_cov_ok:
+            tier = 1
+        elif same_bucket and fav_prev_full_ok:
+            tier = 2
+        elif same_bucket and fav_prev_partial_ok:
+            tier = 3
+        else:
+            tier = 0
+
+    return {
+        "tier": tier,
+        "has_t_h2h": has_t_h2h,
+        "has_t_fp": has_t_fp,
+        "same_bucket": same_bucket,
+        "exact_ah": exact_ah,
+        "h2h_venue_ok": h2h_venue_ok,
+        "h2h_exact_mov_ok": h2h_exact_mov_ok,
+        "h2h_mov_ok": h2h_mov_ok,
+        "h2h_dir_only_ok": h2h_dir_only_ok,
+        "h2h_cover_ok": h2h_cover_ok,
+        "h2h_anchor_ok": h2h_anchor_ok,
+        "h2h_partial_ok": h2h_relaxed_ok,
+        "fav_prev_ok": fav_prev_full_ok,
+        "fav_prev_partial": fav_prev_partial_ok,
+        "fav_prev_wdl_ok": fav_prev_wdl_ok,
+        "fav_prev_ah_ok": fav_prev_ah_ok,
+        "fav_prev_exact_ah_ok": fav_prev_exact_ah_ok,
+        "fav_prev_mov_ok": fav_prev_mov_ok,
+        "fav_prev_cov_ok": fav_prev_cov_ok,
+    }
 
 
 def _extract_target_signature(match_payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -1610,20 +2131,45 @@ def _extract_target_signature(match_payload: Dict[str, Any]) -> Dict[str, Any]:
             "cover_result": _collapse_cover_3(cov_code),
             "wdl": wdl,
             "team_is_home": is_h,
+            "score": node.get("score"),
         }
 
     prev_home = _build_prev(match_payload.get("last_home_match"), home_name, True)
     prev_away = _build_prev(match_payload.get("last_away_match"), away_name, False)
 
     fav_prev = None
-    if fav_side == "HOME" and prev_home and prev_home.get("ah") is not None and ah is not None:
-        fml = prev_home["ah"] if prev_home["team_is_home"] else -prev_home["ah"]
-        mov = "SAME" if abs(abs(ah) - fml) < 0.01 else ("UP" if abs(ah) > fml else "DOWN")
-        fav_prev = {"team_market_line": fml, "cover_result": prev_home["cover_result"], "movement_direction": mov}
-    elif fav_side == "AWAY" and prev_away and prev_away.get("ah") is not None and ah is not None:
-        fml = (-prev_away["ah"]) if not prev_away["team_is_home"] else prev_away["ah"]
-        mov = "SAME" if abs(abs(ah) - fml) < 0.01 else ("UP" if abs(ah) > fml else "DOWN")
-        fav_prev = {"team_market_line": fml, "cover_result": prev_away["cover_result"], "movement_direction": mov}
+    if fav_side == "HOME" and prev_home:
+        fml = None
+        mov = None
+        if prev_home.get("ah") is not None and ah is not None:
+            fml = prev_home["ah"] if prev_home["team_is_home"] else -prev_home["ah"]
+            b_now = abs(float(normalize_ah_bucket(ah)))
+            b_prev = float(normalize_ah_bucket(fml))
+            mov = "SAME" if abs(b_now - b_prev) < 0.01 else ("UP" if b_now > b_prev else "DOWN")
+        fav_prev = {
+            "team_market_line": fml,
+            "ah_bucket": float(normalize_ah_bucket(fml)) if fml is not None else None,
+            "cover_result": prev_home["cover_result"],
+            "movement_direction": mov,
+            "wdl_result": _wdl_to_short(prev_home.get("wdl")),
+            "score": prev_home.get("score"),
+        }
+    elif fav_side == "AWAY" and prev_away:
+        fml = None
+        mov = None
+        if prev_away.get("ah") is not None and ah is not None:
+            fml = (-prev_away["ah"]) if not prev_away["team_is_home"] else prev_away["ah"]
+            b_now = abs(float(normalize_ah_bucket(ah)))
+            b_prev = float(normalize_ah_bucket(fml))
+            mov = "SAME" if abs(b_now - b_prev) < 0.01 else ("UP" if b_now > b_prev else "DOWN")
+        fav_prev = {
+            "team_market_line": fml,
+            "ah_bucket": float(normalize_ah_bucket(fml)) if fml is not None else None,
+            "cover_result": prev_away["cover_result"],
+            "movement_direction": mov,
+            "wdl_result": _wdl_to_short(prev_away.get("wdl")),
+            "score": prev_away.get("score"),
+        }
 
     def _build_h2h_node(key: str, is_gen: bool) -> Optional[Dict[str, Any]]:
         mad = match_payload.get("market_analysis_data")
@@ -1637,25 +2183,36 @@ def _extract_target_signature(match_payload: Dict[str, Any]) -> Dict[str, Any]:
                 fav_loc = ah > 0
                 diff = ((sc[1] - sc[0]) if fav_loc else (sc[0] - sc[1])) if is_gen else ((sc[0] - sc[1]) if fav_loc else (sc[1] - sc[0]))
                 real_wdl = "COVER" if diff > abs(ah) else ("NO_COVER" if diff < abs(ah) else "PUSH")
+            raw_fb = match_payload.get(key) if isinstance(match_payload.get(key), dict) else {}
+            d_val = node.get("date") or raw_fb.get("date6" if is_gen else "date1") or raw_fb.get("date")
             return {
                 "mov_direction": _parse_mov_direction(mov_raw, is_general=is_gen),
                 "real_wdl": real_wdl,
+                "date": _valid_iso_date(d_val),
+                "score": sc_raw,
+                "movement": mov_raw,
             }
         raw_node = match_payload.get(key)
         if isinstance(raw_node, dict):
-            sc_raw = raw_node.get("res1") or raw_node.get("res6") or raw_node.get("score")
-            ah_raw = _parse_ah(raw_node.get("ah1") or raw_node.get("ah6") or raw_node.get("ah"))
+            sc_raw = raw_node.get("res6" if is_gen else "res1") or raw_node.get("score") or raw_node.get("res1") or raw_node.get("res6")
+            ah_raw = _parse_ah(raw_node.get("ah6" if is_gen else "ah1") or raw_node.get("ah") or raw_node.get("ah1") or raw_node.get("ah6"))
             sc = _parse_score(sc_raw)
-            mov_dir = None
-            if ah_raw is not None and ah is not None:
-                mov_dir = _parse_mov_direction(f"{ah_raw}->{ah}", is_general=is_gen)
+            mov_raw = f"{_format_ah(ah_raw)} -> {_format_ah(ah)}" if (ah_raw is not None and ah is not None) else None
+            mov_dir = _parse_mov_direction(mov_raw, is_general=is_gen) if mov_raw else None
             real_wdl = None
             if sc and ah is not None:
                 fav_loc = ah > 0
                 diff = ((sc[1] - sc[0]) if fav_loc else (sc[0] - sc[1])) if is_gen else ((sc[0] - sc[1]) if fav_loc else (sc[1] - sc[0]))
                 real_wdl = "COVER" if diff > abs(ah) else ("NO_COVER" if diff < abs(ah) else "PUSH")
-            if mov_dir or real_wdl:
-                return {"mov_direction": mov_dir, "real_wdl": real_wdl}
+            d_val = raw_node.get("date6" if is_gen else "date1") or raw_node.get("date")
+            if mov_dir or real_wdl or sc:
+                return {
+                    "mov_direction": mov_dir,
+                    "real_wdl": real_wdl,
+                    "date": _valid_iso_date(d_val),
+                    "score": sc_raw,
+                    "movement": mov_raw,
+                }
         return None
 
     col3 = match_payload.get("h2h_col3")
@@ -1666,28 +2223,23 @@ def _extract_target_signature(match_payload: Dict[str, Any]) -> Dict[str, Any]:
     ind_l_ah = _parse_ah(ind_l.get("ah_line") or ind_l.get("ah")) if isinstance(ind_l, dict) else None
     ind_r_ah = _parse_ah(ind_r.get("ah_line") or ind_r.get("ah")) if isinstance(ind_r, dict) else None
 
+    h2h_st = _build_h2h_node("h2h_stadium", False)
+    h2h_ge = _build_h2h_node("h2h_general", True)
+    last_h2h = _resolve_last_h2h(h2h_st, h2h_ge, ah)
+
     return {
         "ah": ah,
         "ou": ou,
         "prev_home": prev_home,
         "prev_away": prev_away,
         "favorite_previous": fav_prev,
-        "h2h_stadium": _build_h2h_node("h2h_stadium", False),
-        "h2h_general": _build_h2h_node("h2h_general", True),
+        "h2h_stadium": h2h_st,
+        "h2h_general": h2h_ge,
+        "last_h2h": last_h2h,
         "h2h_col3": {"ah": col3_ah} if col3_ah is not None else None,
         "ind_local": {"ah": ind_l_ah} if ind_l_ah is not None else None,
         "ind_visitante": {"ah": ind_r_ah} if ind_r_ah is not None else None,
     }
-
-
-def _parse_movement_pair(raw_mov: Any) -> Tuple[Optional[float], Optional[float]]:
-    if not raw_mov or raw_mov == "N/A":
-        return None, None
-    s = str(raw_mov).replace(",", ".")
-    m = re.search(r"([+-]?\d*\.?\d+)\s*(?:→|->|\ba\b|\bto\b)\s*([+-]?\d*\.?\d+)", s)
-    if not m:
-        return None, None
-    return _parse_ah(m.group(1)), _parse_ah(m.group(2))
 
 
 def _resolve_node_ou(node: Any, fallback_match_id: Optional[str] = None) -> Optional[float]:
@@ -1772,13 +2324,20 @@ def _apply_ou_enrichment_to_node(
     curr_ou: Optional[float],
     include_vs_curr: bool = False,
 ) -> Dict[str, Any]:
-    """Calcula movimiento y resultado O/U sobre una copia del nodo de previa o H2H."""
+    """Calcula movimiento (por bucket universal O/U) y resultado O/U sobre un nodo."""
+    b_own = _ou_bucket(own_ou) if own_ou is not None else None
+    b_curr = _ou_bucket(curr_ou) if curr_ou is not None else None
     if own_ou is not None:
         node["ou"] = _format_ah(own_ou)
-        if curr_ou is not None:
+        if b_own is not None:
+            node["ou_bucket_from"] = b_own
+        if curr_ou is not None and b_own is not None and b_curr is not None:
             delta = round(curr_ou - own_ou, 2)
-            mov_dir = "IGUAL" if abs(delta) <= 0.05 else ("SUBE" if delta > 0 else "BAJA")
+            b_delta = round(b_curr - b_own, 2)
+            mov_dir = "IGUAL" if abs(b_delta) < 0.01 else ("SUBE" if b_delta > 0 else "BAJA")
             node["ou_delta"] = delta
+            node["ou_bucket_to"] = b_curr
+            node["ou_bucket_delta"] = b_delta
             node["ou_mov_dir"] = mov_dir
             node["ou_movement"] = f"{_format_ah(own_ou)} → {_format_ah(curr_ou)}"
 
@@ -1874,6 +2433,24 @@ def _enrich_card_ou(
 
         card_copy[card_key] = _apply_ou_enrichment_to_node(node, h_ou, curr_ou, include_vs_curr=True)
 
+    for card_key, ci_key in (("ind_local", "left"), ("ind_visitante", "right")):
+        raw_node = card_copy.get(card_key)
+        if not isinstance(raw_node, dict):
+            continue
+        node = dict(raw_node)
+        i_ou = _resolve_node_ou(node)
+        if i_ou is None and pl is not None:
+            comp_obj = (pl.get("comparativas_indirectas") or {}).get(ci_key)
+            if isinstance(comp_obj, dict):
+                i_ou = _resolve_node_ou(comp_obj, node.get("match_id"))
+        if i_ou is None:
+            mid = str(node.get("match_id") or "").strip()
+            if mid:
+                i_ou = _OU_BY_MATCH_ID.get(mid)
+                if i_ou is None:
+                    i_ou = _lookup_ou_from_archive_index(mid)
+        card_copy[card_key] = _apply_ou_enrichment_to_node(node, i_ou, curr_ou, include_vs_curr=True)
+
     return card_copy
 
 
@@ -1883,6 +2460,7 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
     ah = _parse_ah(cand.get("ah_real"))
     ah_bucket = float(normalize_ah_bucket(ah)) if ah is not None else None
     ou = _parse_ou(cand.get("ou_line"))
+    ou_bucket = _ou_bucket(ou)
     fav_side = _get_favorite_side(ah)
     home_name = str(cand.get("home") or cand.get("home_team") or "").strip()
     away_name = str(cand.get("away") or cand.get("away_team") or "").strip()
@@ -1898,10 +2476,16 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
             mov_dir = _parse_mov_direction(f"{p_ah}->{ah}", is_general=False)
         p_ou = _resolve_node_ou(node)
         ou_delta = node.get("ou_delta")
+        ou_bucket_from = node.get("ou_bucket_from") if node.get("ou_bucket_from") is not None else _ou_bucket(p_ou)
+        ou_bucket_to = node.get("ou_bucket_to") if node.get("ou_bucket_to") is not None else ou_bucket
+        ou_bucket_delta = node.get("ou_bucket_delta")
         ou_mov_dir = node.get("ou_mov_dir")
-        if p_ou is not None and ou is not None and ou_delta is None:
-            ou_delta = round(ou - p_ou, 2)
-            ou_mov_dir = "IGUAL" if abs(ou_delta) <= 0.05 else ("SUBE" if ou_delta > 0 else "BAJA")
+        if p_ou is not None and ou is not None:
+            if ou_delta is None:
+                ou_delta = round(ou - p_ou, 2)
+            if ou_bucket_from is not None and ou_bucket_to is not None:
+                ou_bucket_delta = round(float(ou_bucket_to) - float(ou_bucket_from), 2)
+                ou_mov_dir = "IGUAL" if abs(ou_bucket_delta) < 0.01 else ("SUBE" if ou_bucket_delta > 0 else "BAJA")
         sc = _parse_score(node.get("score"))
         total_g = (sc[0] + sc[1]) if sc else None
         ou_res = node.get("ou_res")
@@ -1920,6 +2504,9 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
             "away_team": node.get("away_team"),
             "ou": p_ou,
             "ou_delta": ou_delta,
+            "ou_bucket_from": ou_bucket_from,
+            "ou_bucket_to": ou_bucket_to,
+            "ou_bucket_delta": ou_bucket_delta,
             "ou_mov_dir": ou_mov_dir,
             "ou_res": ou_res,
             "total_goals": total_g,
@@ -1953,11 +2540,17 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
         total_g = (sc[0] + sc[1]) if sc else None
         h_ou = _resolve_node_ou(node)
         ou_delta = node.get("ou_delta")
+        ou_bucket_from = node.get("ou_bucket_from") if node.get("ou_bucket_from") is not None else _ou_bucket(h_ou)
+        ou_bucket_to = node.get("ou_bucket_to") if node.get("ou_bucket_to") is not None else ou_bucket
+        ou_bucket_delta = node.get("ou_bucket_delta")
         ou_mov_dir = node.get("ou_mov_dir")
         ou_movement = node.get("ou_movement")
-        if h_ou is not None and ou is not None and ou_delta is None:
-            ou_delta = round(ou - h_ou, 2)
-            ou_mov_dir = "IGUAL" if abs(ou_delta) <= 0.05 else ("SUBE" if ou_delta > 0 else "BAJA")
+        if h_ou is not None and ou is not None:
+            if ou_delta is None:
+                ou_delta = round(ou - h_ou, 2)
+            if ou_bucket_from is not None and ou_bucket_to is not None:
+                ou_bucket_delta = round(float(ou_bucket_to) - float(ou_bucket_from), 2)
+                ou_mov_dir = "IGUAL" if abs(ou_bucket_delta) < 0.01 else ("SUBE" if ou_bucket_delta > 0 else "BAJA")
             ou_movement = ou_movement or f"{_format_ah(h_ou)} → {_format_ah(ou)}"
         ou_res = node.get("ou_res")
         ou_ref_source = node.get("ou_ref_source")
@@ -1979,6 +2572,7 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
             if not ou_vs_curr and ou and total_g is not None:
                 ou_vs_curr = "OVER" if total_g > ou + 0.01 else ("UNDER" if total_g < ou - 0.01 else "PUSH")
         return {
+            "date": _valid_iso_date(node.get("date")),
             "start_ah": s_ah,
             "start_bucket": s_bucket,
             "end_ah": e_ah,
@@ -1991,6 +2585,9 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
             "total_goals": total_g,
             "ou": h_ou,
             "ou_delta": ou_delta,
+            "ou_bucket_from": ou_bucket_from,
+            "ou_bucket_to": ou_bucket_to,
+            "ou_bucket_delta": ou_bucket_delta,
             "ou_mov_dir": ou_mov_dir,
             "ou_movement": ou_movement,
             "ou_res": ou_res,
@@ -2000,6 +2597,14 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
 
     h2h_stadium = _feat_h2h(st_raw, False)
     h2h_general = None if is_same_h2h else _feat_h2h(gen_raw, True)
+    last_h2h = _resolve_last_h2h(st_raw, gen_raw, ah)
+    if isinstance(last_h2h, dict):
+        src_h2h = h2h_stadium if last_h2h["venue"] == "STADIUM" else (h2h_general or _feat_h2h(gen_raw, True))
+        if isinstance(src_h2h, dict):
+            for k in ("start_ah", "end_ah", "start_bucket", "end_bucket", "mov_dir", "cover", "real_result", "movement", "score", "ou"):
+                if last_h2h.get(k) is None and src_h2h.get(k) is not None:
+                    last_h2h[k] = src_h2h[k]
+    favorite_previous = _resolve_fav_prev(card, ah)
 
     # H2H Col3 (MEJORA / IGUALA / EMPEORA + directa / inversa + cover propio + mov AH)
     col3_feat = None
@@ -2096,7 +2701,23 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
         real_wdl = None
         i_total_g = (i_sc[0] + i_sc[1]) if i_sc else None
         i_ou = _resolve_node_ou(node)
-        i_ou_vs_curr = None
+        ou_delta = node.get("ou_delta")
+        ou_bucket_from = node.get("ou_bucket_from") if node.get("ou_bucket_from") is not None else _ou_bucket(i_ou)
+        ou_bucket_to = node.get("ou_bucket_to") if node.get("ou_bucket_to") is not None else ou_bucket
+        ou_bucket_delta = node.get("ou_bucket_delta")
+        ou_mov_dir = node.get("ou_mov_dir")
+        if i_ou is not None and ou is not None:
+            if ou_delta is None:
+                ou_delta = round(ou - i_ou, 2)
+            if ou_bucket_from is not None and ou_bucket_to is not None:
+                ou_bucket_delta = round(float(ou_bucket_to) - float(ou_bucket_from), 2)
+                ou_mov_dir = "IGUAL" if abs(ou_bucket_delta) < 0.01 else ("SUBE" if ou_bucket_delta > 0 else "BAJA")
+        ou_res = node.get("ou_res")
+        if not ou_res and i_total_g is not None:
+            ou_ref = i_ou if i_ou is not None else ou
+            if ou_ref:
+                ou_res = "OVER" if i_total_g > ou_ref + 0.01 else ("UNDER" if i_total_g < ou_ref - 0.01 else "PUSH")
+        i_ou_vs_curr = node.get("ou_res_vs_curr")
         if i_sc:
             is_subj_local = (loc == "H")
             tg = i_sc[0] if is_subj_local else i_sc[1]
@@ -2106,7 +2727,7 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
                 subj_persp_ah = -ah if is_subject_home else ah
                 net = (tg - og) + subj_persp_ah
                 cov = "COVER" if net > 0.01 else ("NO_COVER" if net < -0.01 else "PUSH")
-            if i_total_g is not None and ou:
+            if not i_ou_vs_curr and i_total_g is not None and ou:
                 i_ou_vs_curr = "OVER" if i_total_g > ou + 0.01 else ("UNDER" if i_total_g < ou - 0.01 else "PUSH")
         if not cov and node.get("cover_status"):
             cov = _collapse_cover_3(str(node.get("cover_status")).replace("CUBIERTO", "COVER").replace("NO CUBIERTO", "NO_COVER"))
@@ -2124,6 +2745,13 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
             "score": node.get("score"),
             "total_goals": i_total_g,
             "ou": i_ou,
+            "ou_delta": ou_delta,
+            "ou_bucket_from": ou_bucket_from,
+            "ou_bucket_to": ou_bucket_to,
+            "ou_bucket_delta": ou_bucket_delta,
+            "ou_mov_dir": ou_mov_dir,
+            "ou_res": ou_res,
+            "ou_movement": node.get("ou_movement"),
             "ou_vs_curr": i_ou_vs_curr,
         }
 
@@ -2137,11 +2765,14 @@ def _extract_card_features(card: Dict[str, Any]) -> Dict[str, Any]:
         "ah": ah,
         "ah_bucket": ah_bucket,
         "ou": ou,
+        "ou_bucket": ou_bucket,
         "fav_side": fav_side,
         "prev_home": prev_home,
         "prev_away": prev_away,
+        "favorite_previous": favorite_previous,
         "h2h_stadium": h2h_stadium,
         "h2h_general": h2h_general,
+        "last_h2h": last_h2h,
         "h2h_col3": col3_feat,
         "ind_local": ind_local,
         "ind_visitante": ind_visitante,
@@ -2189,32 +2820,28 @@ def build_explorer_card(match_payload: Dict[str, Any]) -> Optional[Dict[str, Any
     return _enrich_card_ou(card, target_payload=tmp)
 
 
+MIN_STRICT_ANCHOR_COUNT = 10
+
+
 def _select_pattern_candidates(
     target_sig: Dict[str, Any],
     target_feat: Dict[str, Any],
     pool_raw: List[Tuple[str, Dict[str, Any]]],
     target_id: str,
     candidate_pool: int = 180,
-) -> Tuple[List[Tuple[int, float, str, Dict[str, Any]]], int]:
-    """Selección en cascada por Patrón Base (AH + Prev Home + Prev Away) antes del scoring fino."""
+) -> Tuple[List[Tuple[int, float, str, Dict[str, Any]]], int, int, bool]:
+    """Selección pura Patrón 2.0: Último H2H (mov específico + cubre) + Último partido del Favorito (resultado + AH/mov)."""
+    t_ah = target_feat.get("ah") if target_feat.get("ah") is not None else target_sig.get("ah")
+    target_bucket = float(normalize_ah_bucket(t_ah)) if t_ah is not None else 0.0
+
     t_ph = target_feat.get("prev_home") or target_sig.get("prev_home")
     t_pa = target_feat.get("prev_away") or target_sig.get("prev_away")
-    t_ph_b = t_ph.get("ah_bucket") if isinstance(t_ph, dict) else None
-    t_ph_c = t_ph.get("cover") or t_ph.get("cover_result") if isinstance(t_ph, dict) else None
-    t_pa_b = t_pa.get("ah_bucket") if isinstance(t_pa, dict) else None
-    t_pa_c = t_pa.get("cover") or t_pa.get("cover_result") if isinstance(t_pa, dict) else None
-    if t_ph_b is None and isinstance(t_ph, dict) and t_ph.get("ah") is not None:
-        t_ph_b = float(normalize_ah_bucket(_parse_ah(t_ph.get("ah"))))
-    if t_pa_b is None and isinstance(t_pa, dict) and t_pa.get("ah") is not None:
-        t_pa_b = float(normalize_ah_bucket(_parse_ah(t_pa.get("ah"))))
-
-    t_ah = target_feat.get("ah")
-    t_ou = target_feat.get("ou")
-    t_st = target_feat.get("h2h_stadium")
-    t_ge = target_feat.get("h2h_general")
-    t_c3 = target_feat.get("h2h_col3")
-    t_il = target_feat.get("ind_local")
-    t_iv = target_feat.get("ind_visitante")
+    t_last_h2h = target_feat.get("last_h2h") or _resolve_last_h2h(
+        target_feat.get("h2h_stadium") or target_sig.get("h2h_stadium"),
+        target_feat.get("h2h_general") or target_sig.get("h2h_general"),
+        t_ah,
+    )
+    t_fav_prev = target_feat.get("favorite_previous") or _resolve_fav_prev(target_sig, t_ah)
 
     tier1: List[Tuple[int, float, str, Dict[str, Any]]] = []
     tier2: List[Tuple[int, float, str, Dict[str, Any]]] = []
@@ -2224,84 +2851,61 @@ def _select_pattern_candidates(
         if target_id and mid == target_id:
             continue
 
+        c_ah = _parse_ah(doc.get("ah"))
         c_ph = doc.get("prev_home") if isinstance(doc.get("prev_home"), dict) else {}
         c_pa = doc.get("prev_away") if isinstance(doc.get("prev_away"), dict) else {}
-        c_ph_ah = _parse_ah(c_ph.get("ah"))
-        c_pa_ah = _parse_ah(c_pa.get("ah"))
-        c_ph_b = float(normalize_ah_bucket(c_ph_ah)) if c_ph_ah is not None else None
-        c_pa_b = float(normalize_ah_bucket(c_pa_ah)) if c_pa_ah is not None else None
-        c_ph_c = _collapse_cover_3(c_ph.get("cover_result"))
-        c_pa_c = _collapse_cover_3(c_pa.get("cover_result"))
+        c_last_h2h = (
+            doc.get("last_h2h")
+            if isinstance(doc.get("last_h2h"), dict)
+            else _resolve_last_h2h(doc.get("h2h_stadium"), doc.get("h2h_general"), c_ah)
+        )
+        c_fav_prev = _resolve_fav_prev(doc, c_ah)
 
-        ph_ah_ok = (t_ph_b is not None and c_ph_b is not None and abs(t_ph_b - c_ph_b) < 0.01)
-        ph_cov_ok = (t_ph_c is not None and c_ph_c == t_ph_c)
-        pa_ah_ok = (t_pa_b is not None and c_pa_b is not None and abs(t_pa_b - c_pa_b) < 0.01)
-        pa_cov_ok = (t_pa_c is not None and c_pa_c == t_pa_c)
+        cls = _classify_pattern_tier(
+            target_ah=t_ah,
+            target_bucket=target_bucket,
+            target_last_h2h=t_last_h2h,
+            target_fav_prev=t_fav_prev,
+            target_ph=t_ph,
+            target_pa=t_pa,
+            cand_ah=c_ah,
+            cand_last_h2h=c_last_h2h,
+            cand_fav_prev=c_fav_prev,
+            cand_ph=c_ph,
+            cand_pa=c_pa,
+        )
+        tier = cls["tier"]
+        if tier == 0:
+            continue
 
-        has_t_ph = (t_ph_b is not None or t_ph_c is not None)
-        has_t_pa = (t_pa_b is not None or t_pa_c is not None)
-        ph_full = (not has_t_ph) or ((t_ph_b is None or ph_ah_ok) and (t_ph_c is None or ph_cov_ok))
-        pa_full = (not has_t_pa) or ((t_pa_b is None or pa_ah_ok) and (t_pa_c is None or pa_cov_ok))
-
-        c_ah = _parse_ah(doc.get("ah"))
-        exact_ah = (t_ah is not None and c_ah is not None and abs(t_ah - c_ah) < 0.01)
-
-        if has_t_ph and has_t_pa:
-            if ph_full and pa_full:
-                tier = 1
-            elif (ph_full and (pa_ah_ok or pa_cov_ok)) or (pa_full and (ph_ah_ok or ph_cov_ok)) or (ph_cov_ok and pa_cov_ok):
-                tier = 2
-            else:
-                tier = 3
-        elif has_t_ph or has_t_pa:
-            if ph_full and pa_full:
-                tier = 1
-            elif ph_cov_ok or pa_cov_ok or ph_ah_ok or pa_ah_ok:
-                tier = 2
-            else:
-                tier = 3
-        else:
-            tier = 1 if exact_ah else 2
-
-        # Afinidad preliminar rápida en Fase 1 para ordenar dentro de cada Tier
+        # Score preliminar 100% enfocado en Favorito + Movimiento
         pre = 0.0
-        if exact_ah:
+        if cls["exact_ah"]:
+            pre += 15.0
+        elif cls["same_bucket"]:
+            pre += 8.0
+
+        if cls["h2h_venue_ok"]:
+            pre += 8.0
+        if cls["h2h_exact_mov_ok"]:
+            pre += 27.0
+        elif cls["h2h_mov_ok"]:
+            pre += 20.0
+        elif cls["h2h_dir_only_ok"]:
             pre += 10.0
-        if t_ou is not None:
-            c_ou = _parse_ou(doc.get("ou"))
-            if c_ou is not None:
-                if abs(t_ou - c_ou) <= 0.05:
-                    pre += 4.0
-                elif abs(t_ou - c_ou) <= 0.26:
-                    pre += 2.0
-        if ph_ah_ok:
-            pre += 5.0
-        if ph_cov_ok:
-            pre += 5.0
-        if pa_ah_ok:
-            pre += 5.0
-        if pa_cov_ok:
-            pre += 5.0
+        if cls["h2h_cover_ok"]:
+            pre += 20.0
 
-        c_st = doc.get("h2h_stadium") if isinstance(doc.get("h2h_stadium"), dict) else {}
-        c_ge = doc.get("h2h_general") if isinstance(doc.get("h2h_general"), dict) else {}
-        if t_st:
-            if t_st.get("mov_dir") and c_st.get("mov_direction") == t_st["mov_dir"]:
-                pre += 4.0
-            if t_st.get("cover") and _collapse_cover_3(c_st.get("real_wdl")) == t_st["cover"]:
-                pre += 4.0
-        if t_ge:
-            if t_ge.get("mov_dir") and c_ge.get("mov_direction") == t_ge["mov_dir"]:
-                pre += 3.0
-            if t_ge.get("cover") and _collapse_cover_3(c_ge.get("real_wdl")) == t_ge["cover"]:
-                pre += 3.0
-
-        for xkey, tf in (("h2h_col3", t_c3), ("ind_local", t_il), ("ind_visitante", t_iv)):
-            if tf and tf.get("ah_bucket") is not None:
-                cx = doc.get(xkey)
-                cx_ah = _parse_ah(cx.get("ah")) if isinstance(cx, dict) else None
-                if cx_ah is not None and abs(tf["ah_bucket"] - float(normalize_ah_bucket(cx_ah))) < 0.01:
-                    pre += 3.5
+        if cls["fav_prev_wdl_ok"]:
+            pre += 15.0
+        if cls["fav_prev_exact_ah_ok"]:
+            pre += 9.0
+        elif cls["fav_prev_ah_ok"]:
+            pre += 6.0
+        if cls["fav_prev_mov_ok"]:
+            pre += 4.0
+        if cls["fav_prev_cov_ok"]:
+            pre += 2.0
 
         item = (tier, pre, mid, doc)
         if tier == 1:
@@ -2315,8 +2919,182 @@ def _select_pattern_candidates(
     tier2.sort(key=lambda x: x[1], reverse=True)
     tier3.sort(key=lambda x: x[1], reverse=True)
 
-    combined = (tier1 + tier2 + tier3)[:candidate_pool]
-    return combined, len(tier1)
+    anchor_pool = tier1 + tier2
+    if len(anchor_pool) >= MIN_STRICT_ANCHOR_COUNT:
+        combined = anchor_pool[:candidate_pool]
+        strict_anchor_applied = True
+    else:
+        combined = (anchor_pool + tier3)[:candidate_pool]
+        strict_anchor_applied = False
+    return combined, len(tier1), len(tier2), strict_anchor_applied
+
+
+def _score_favorite_movement_similarity(
+    target_ah: Optional[float],
+    target_last_h2h: Optional[Dict[str, Any]],
+    target_fav_prev: Optional[Dict[str, Any]],
+    cand_ah: Optional[float],
+    cand_last_h2h: Optional[Dict[str, Any]],
+    cand_fav_prev: Optional[Dict[str, Any]],
+    cls: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Calcula similitud 0..100 exclusivamente en Favorito + Último H2H (mov+cover) + Último Fav (res+AH+mov)."""
+    reasons: List[str] = []
+    divergences: List[str] = []
+    col_hits: Dict[str, str] = {
+        "ah": "miss",
+        "ou": "miss",
+        "prev_home": "miss",
+        "prev_away": "miss",
+        "h2h_stadium": "miss",
+        "h2h_general": "miss",
+        "ind_local": "miss",
+        "ind_visitante": "miss",
+        "h2h_col3": "miss",
+    }
+
+    mov_es_map = {"UP": "Sube", "DOWN": "Baja", "SAME": "Igual"}
+    cov_es_map = {"COVER": "Cubre", "NO_COVER": "No Cubre", "PUSH": "Push"}
+    wdl_es_map = {"W": "Ganó (V)", "D": "Empató (E)", "L": "Perdió (D)"}
+
+    earned = 0.0
+    possible = 0.0
+
+    # 1. Hándicap actual y mismo lado favorito (15 pts)
+    possible += 15.0
+    if cls.get("exact_ah"):
+        earned += 15.0
+        col_hits["ah"] = "exact"
+        reasons.append(f"AH exacto {_format_ah(cand_ah)}")
+    elif cls.get("same_bucket"):
+        earned += 9.0
+        col_hits["ah"] = "partial"
+        reasons.append(f"Mismo rango AH {_format_ah(cand_ah)}")
+
+    # 2. Último H2H: Sede + Movimiento específico + Cubre/No Cubre (55 pts si existe en target)
+    h2h_e = 0.0
+    h2h_p = 0.0
+    if cls.get("has_t_h2h") and isinstance(target_last_h2h, dict):
+        t_ven = target_last_h2h.get("venue")
+        ven_lbl = "Casa" if t_ven == "STADIUM" else "Fuera"
+        hit_key = "h2h_stadium" if t_ven == "STADIUM" else "h2h_general"
+
+        h2h_p += 8.0
+        possible += 8.0
+        if cls.get("h2h_venue_ok"):
+            h2h_e += 8.0
+            earned += 8.0
+
+        h2h_p += 27.0
+        possible += 27.0
+        if cls.get("h2h_exact_mov_ok"):
+            h2h_e += 27.0
+            earned += 27.0
+            mov_txt = (cand_last_h2h or {}).get("movement_display") or (cand_last_h2h or {}).get("movement") or ""
+            reasons.append(f"H2H {ven_lbl} mov exacto {mov_txt}".strip())
+        elif cls.get("h2h_mov_ok"):
+            h2h_e += 20.0
+            earned += 20.0
+            mov_txt = (cand_last_h2h or {}).get("movement_display") or mov_es_map.get((cand_last_h2h or {}).get("mov_dir"), "")
+            reasons.append(f"H2H {ven_lbl} {mov_txt}".strip())
+        elif cls.get("h2h_dir_only_ok"):
+            h2h_e += 10.0
+            earned += 10.0
+            mov_txt = (cand_last_h2h or {}).get("movement_display") or mov_es_map.get((cand_last_h2h or {}).get("mov_dir"), "")
+            divergences.append(f"H2H {ven_lbl} salto {mov_txt}".strip())
+        else:
+            c_mov_txt = (cand_last_h2h or {}).get("movement_display") or mov_es_map.get((cand_last_h2h or {}).get("mov_dir"), "N/D")
+            divergences.append(f"H2H mov distinto ({c_mov_txt})")
+
+        if target_last_h2h.get("cover"):
+            h2h_p += 20.0
+            possible += 20.0
+            if cls.get("h2h_cover_ok"):
+                h2h_e += 20.0
+                earned += 20.0
+                reasons.append(f"H2H {cov_es_map.get(target_last_h2h.get('cover'), '')} ✓")
+            elif cand_last_h2h and cand_last_h2h.get("cover"):
+                divergences.append(f"H2H fue {cov_es_map.get(cand_last_h2h['cover'], cand_last_h2h['cover'])}")
+
+        if cls.get("h2h_anchor_ok"):
+            col_hits[hit_key] = "exact"
+        elif cls.get("h2h_venue_ok") and (cls.get("h2h_mov_ok") or cls.get("h2h_cover_ok") or cls.get("h2h_dir_only_ok")):
+            col_hits[hit_key] = "partial"
+
+    # 3. Último partido del Favorito: Resultado (W/D/L) + Hándicap previo + Movimiento cuota (30 pts)
+    fav_e = 0.0
+    fav_p = 0.0
+    t_side = _get_favorite_side(target_ah)
+    fav_prev_col = "prev_home" if t_side == "HOME" else ("prev_away" if t_side == "AWAY" else None)
+    if cls.get("has_t_fp") and isinstance(target_fav_prev, dict):
+        if target_fav_prev.get("wdl_result"):
+            fav_p += 15.0
+            possible += 15.0
+            if cls.get("fav_prev_wdl_ok"):
+                fav_e += 15.0
+                earned += 15.0
+                reasons.append(f"Fav último: {wdl_es_map.get(target_fav_prev['wdl_result'], target_fav_prev['wdl_result'])}")
+            elif cand_fav_prev and cand_fav_prev.get("wdl_result"):
+                divergences.append(f"Fav último fue {wdl_es_map.get(cand_fav_prev['wdl_result'], cand_fav_prev['wdl_result'])}")
+
+        if target_fav_prev.get("ah_bucket") is not None:
+            fav_p += 9.0
+            possible += 9.0
+            if cls.get("fav_prev_exact_ah_ok"):
+                fav_e += 9.0
+                earned += 9.0
+                reasons.append(f"Fav prev AH {_format_ah(cand_fav_prev.get('team_market_line'))}")
+            elif cls.get("fav_prev_ah_ok"):
+                fav_e += 6.0
+                earned += 6.0
+                reasons.append(f"Fav prev rango AH {_format_ah(cand_fav_prev.get('ah_bucket'))}")
+            elif cand_fav_prev and cand_fav_prev.get("ah_bucket") is not None:
+                divergences.append(f"Fav prev AH {_format_ah(cand_fav_prev.get('team_market_line') or cand_fav_prev.get('ah_bucket'))}")
+
+        if target_fav_prev.get("mov_dir"):
+            fav_p += 4.0
+            possible += 4.0
+            if cls.get("fav_prev_mov_ok"):
+                fav_e += 4.0
+                earned += 4.0
+                reasons.append(f"Mov Fav: {mov_es_map.get(target_fav_prev['mov_dir'], target_fav_prev['mov_dir'])}")
+            elif cand_fav_prev and cand_fav_prev.get("mov_dir"):
+                divergences.append(f"Mov Fav fue {mov_es_map.get(cand_fav_prev['mov_dir'], cand_fav_prev['mov_dir'])}")
+
+        if target_fav_prev.get("cover"):
+            fav_p += 2.0
+            possible += 2.0
+            if cls.get("fav_prev_cov_ok"):
+                fav_e += 2.0
+                earned += 2.0
+
+        if fav_prev_col:
+            if cls.get("fav_prev_ok"):
+                col_hits[fav_prev_col] = "exact"
+            elif cls.get("fav_prev_partial"):
+                col_hits[fav_prev_col] = "partial"
+
+    sim_pct = round((earned / possible) * 100.0, 1) if possible > 0 else 0.0
+    h2h_pct = round((h2h_e / h2h_p) * 100.0, 1) if h2h_p > 0 else None
+    core_pct = round((fav_e / fav_p) * 100.0, 1) if fav_p > 0 else None
+
+    return {
+        "similarity_pct": sim_pct,
+        "market_pct": sim_pct,
+        "market_score": round(earned, 1),
+        "profile_score": 0.0,
+        "pillars": {
+            "core_pct": core_pct,
+            "ou_pct": None,
+            "h2h_pct": h2h_pct,
+            "ind_pct": None,
+            "col3_pct": None,
+            "ficha_pct": None,
+        },
+        "col_hits": col_hits,
+        "matched_reasons": reasons[:6],
+        "divergences": divergences[:3],
+    }
 
 
 def _score_deep_similarity(
@@ -2342,10 +3120,11 @@ def _score_deep_similarity(
         "ind_visitante": "miss",
     }
 
-    # --- PILAR 1: Núcleo AH + Prev Home + Prev Away (peso 24) ---
+    # --- PILAR 1: Núcleo HA Actual + Previo del Favorito (peso 24) ---
     p1_e = 0.0
     p1_p = 0.0
     t_ah, c_ah = target_feat.get("ah"), cand_feat.get("ah")
+    fav_side = target_feat.get("fav_side") or _get_favorite_side(t_ah)
     if t_ah is not None and c_ah is not None:
         p1_p += 6.0
         if abs(t_ah - c_ah) < 0.01:
@@ -2353,60 +3132,131 @@ def _score_deep_similarity(
             col_hits["ah"] = "exact"
             reasons.append(f"AH {_format_ah(c_ah)}")
         elif target_feat.get("ah_bucket") == cand_feat.get("ah_bucket"):
-            p1_e += 3.5
+            p1_e += 4.5
             col_hits["ah"] = "partial"
 
-    def _eval_prev_block(tp: Optional[Dict[str, Any]], cp: Optional[Dict[str, Any]], hit_key: str, lbl: str) -> None:
+    def _eval_prev_block(tp: Optional[Dict[str, Any]], cp: Optional[Dict[str, Any]], hit_key: str, lbl: str, w_scale: float = 1.0) -> None:
         nonlocal p1_e, p1_p
         if not tp:
             return
         local_e = 0.0
         local_p = 0.0
         if tp.get("ah_bucket") is not None:
-            local_p += 3.5
-            p1_p += 3.5
+            local_p += 3.5 * w_scale
+            p1_p += 3.5 * w_scale
             if cp and cp.get("ah") is not None and tp.get("ah") is not None and abs(tp["ah"] - cp["ah"]) < 0.01:
-                local_e += 3.5
-                p1_e += 3.5
+                local_e += 3.5 * w_scale
+                p1_e += 3.5 * w_scale
             elif cp and cp.get("ah_bucket") == tp.get("ah_bucket"):
-                local_e += 3.0
-                p1_e += 3.0
+                local_e += 3.0 * w_scale
+                p1_e += 3.0 * w_scale
         if tp.get("cover"):
-            local_p += 3.0
-            p1_p += 3.0
+            local_p += 3.0 * w_scale
+            p1_p += 3.0 * w_scale
             if cp and cp.get("cover") == tp["cover"]:
-                local_e += 3.0
-                p1_e += 3.0
+                local_e += 3.0 * w_scale
+                p1_e += 3.0 * w_scale
         if tp.get("wdl"):
-            local_p += 1.5
-            p1_p += 1.5
+            local_p += 1.5 * w_scale
+            p1_p += 1.5 * w_scale
             if cp and cp.get("wdl") == tp["wdl"]:
-                local_e += 1.5
-                p1_e += 1.5
+                local_e += 1.5 * w_scale
+                p1_e += 1.5 * w_scale
         if tp.get("mov_dir"):
-            local_p += 1.0
-            p1_p += 1.0
+            local_p += 1.0 * w_scale
+            p1_p += 1.0 * w_scale
             if cp and cp.get("mov_dir") == tp["mov_dir"]:
-                local_e += 1.0
-                p1_e += 1.0
+                local_e += 1.0 * w_scale
+                p1_e += 1.0 * w_scale
         if local_p > 0:
             ratio = local_e / local_p
             if ratio >= 0.78:
                 col_hits[hit_key] = "exact"
-                reasons.append(f"{lbl} ✓")
+                if w_scale >= 0.9:
+                    reasons.append(f"{lbl} ✓")
             elif ratio >= 0.48:
                 col_hits[hit_key] = "partial"
 
-    _eval_prev_block(target_feat.get("prev_home"), cand_feat.get("prev_home"), "prev_home", "Prev Loc")
-    _eval_prev_block(target_feat.get("prev_away"), cand_feat.get("prev_away"), "prev_away", "Prev Vis")
+    t_fp = target_feat.get("favorite_previous") or _resolve_fav_prev(target_feat, t_ah)
+    c_fp = cand_feat.get("favorite_previous") or _resolve_fav_prev(cand_feat, c_ah)
+    cov_es_map = {"COVER": "Cubre", "NO_COVER": "No Cubre", "PUSH": "Push"}
+
+    if t_fp and fav_side in ("HOME", "AWAY"):
+        fav_hit_key = "prev_home" if fav_side == "HOME" else "prev_away"
+        dog_hit_key = "prev_away" if fav_side == "HOME" else "prev_home"
+        fp_e = 0.0
+        fp_p = 0.0
+        fp_ah_hit = False
+        fp_cov_hit = False
+
+        if t_fp.get("ah_bucket") is not None:
+            fp_p += 5.5
+            p1_p += 5.5
+            if (
+                c_fp
+                and c_fp.get("team_market_line") is not None
+                and t_fp.get("team_market_line") is not None
+                and abs(float(t_fp["team_market_line"]) - float(c_fp["team_market_line"])) < 0.01
+            ):
+                fp_e += 5.5
+                p1_e += 5.5
+                fp_ah_hit = True
+            elif (
+                c_fp
+                and c_fp.get("ah_bucket") is not None
+                and abs(float(c_fp["ah_bucket"]) - float(t_fp["ah_bucket"])) < 0.01
+            ):
+                fp_e += 4.5
+                p1_e += 4.5
+                fp_ah_hit = True
+
+        if t_fp.get("cover"):
+            fp_p += 5.5
+            p1_p += 5.5
+            if c_fp and c_fp.get("cover") == t_fp["cover"]:
+                fp_e += 5.5
+                p1_e += 5.5
+                fp_cov_hit = True
+
+        if t_fp.get("mov_dir"):
+            fp_p += 2.0
+            p1_p += 2.0
+            if c_fp and c_fp.get("mov_dir") == t_fp["mov_dir"]:
+                fp_e += 2.0
+                p1_e += 2.0
+
+        if fp_p > 0:
+            fp_ratio = fp_e / fp_p
+            ah_req_ok = (t_fp.get("ah_bucket") is None) or fp_ah_hit
+            cov_req_ok = (t_fp.get("cover") is None) or fp_cov_hit
+            if ah_req_ok and cov_req_ok:
+                col_hits[fav_hit_key] = "exact"
+                line_val = t_fp.get("team_market_line") if t_fp.get("team_market_line") is not None else t_fp.get("ah_bucket")
+                cov_txt = cov_es_map.get(t_fp.get("cover"), "")
+                line_txt = f"AH {_format_ah(line_val)}" if line_val is not None else ""
+                mid_txt = " · ".join(x for x in (line_txt, cov_txt) if x)
+                reasons.append(f"Fav Prev {mid_txt} ✓".strip())
+            elif fp_ratio >= 0.45:
+                col_hits[fav_hit_key] = "partial"
+                if t_fp.get("cover") and c_fp and c_fp.get("cover") and c_fp.get("cover") != t_fp.get("cover"):
+                    divergences.append(f"Fav Prev {cov_es_map.get(c_fp['cover'], c_fp['cover'])}")
+            else:
+                if t_fp.get("cover") and c_fp and c_fp.get("cover") and c_fp.get("cover") != t_fp.get("cover"):
+                    divergences.append(f"Fav Prev {cov_es_map.get(c_fp['cover'], c_fp['cover'])}")
+
+        _eval_prev_block(target_feat.get(dog_hit_key), cand_feat.get(dog_hit_key), dog_hit_key, "Prev Dog", w_scale=0.45)
+    else:
+        _eval_prev_block(target_feat.get("prev_home"), cand_feat.get("prev_home"), "prev_home", "Prev Loc", w_scale=1.0)
+        _eval_prev_block(target_feat.get("prev_away"), cand_feat.get("prev_away"), "prev_away", "Prev Vis", w_scale=1.0)
 
     if pattern_tier == 1:
         p1_p += 2.0
         p1_e += 2.0
-        reasons.insert(0, "Patrón Base ✓")
+        reasons.insert(0, "H2H+Fav ✓")
     elif pattern_tier == 2:
         p1_p += 2.0
-        p1_e += 1.0
+        p1_e += 1.2
+        reasons.insert(0, "H2H #1 ✓")
 
     core_pct = round((p1_e / p1_p) * 100.0, 1) if p1_p > 0 else None
 
@@ -2418,12 +3268,15 @@ def _score_deep_similarity(
         p_ou_p += 6.0
         if c_ou is not None:
             diff_ou = abs(t_ou - c_ou)
+            b_t_ou = target_feat.get("ou_bucket") if target_feat.get("ou_bucket") is not None else _ou_bucket(t_ou)
+            b_c_ou = cand_feat.get("ou_bucket") if cand_feat.get("ou_bucket") is not None else _ou_bucket(c_ou)
             if diff_ou <= 0.05:
                 p_ou_e += 6.0
                 reasons.append(f"O/U {_format_ah(c_ou)}")
-            elif diff_ou <= 0.26:
-                p_ou_e += 4.2
-            elif diff_ou <= 0.51:
+            elif b_t_ou is not None and b_c_ou is not None and abs(float(b_t_ou) - float(b_c_ou)) < 0.01:
+                p_ou_e += 5.0
+                reasons.append(f"O/U rango {_format_ah(b_c_ou)}")
+            elif b_t_ou is not None and b_c_ou is not None and abs(float(b_t_ou) - float(b_c_ou)) <= 0.51:
                 p_ou_e += 2.0
 
     mov_dir_hits = 0
@@ -2440,18 +3293,30 @@ def _score_deep_similarity(
             if cp and cp.get("ou_mov_dir") == tp["ou_mov_dir"]:
                 p_ou_e += 3.5
                 mov_dir_hits += 1
-                td = tp.get("ou_delta")
-                cd = cp.get("ou_delta")
-                if td is not None and cd is not None:
-                    d_diff = abs(float(td) - float(cd))
-                    if d_diff <= 0.05:
+                t_bd = tp.get("ou_bucket_delta")
+                c_bd = cp.get("ou_bucket_delta")
+                if t_bd is not None and c_bd is not None:
+                    bd_diff = abs(float(t_bd) - float(c_bd))
+                    if bd_diff < 0.01:
                         p_ou_e += 1.5
                         mov_dir_exact += 1
-                        sign = "+" if float(cd) > 0 else ""
-                        reasons.append(f"Mov O/U {lbl} {sign}{cd:g} ✓")
-                    elif d_diff <= 0.26:
-                        p_ou_e += 0.75
-                        mov_dir_exact += 1
+                        sign = "+" if float(c_bd) > 0 else ""
+                        reasons.append(f"Mov O/U {lbl} {sign}{float(c_bd):g} ✓")
+                    else:
+                        p_ou_e += 0.5
+                else:
+                    td = tp.get("ou_delta")
+                    cd = cp.get("ou_delta")
+                    if td is not None and cd is not None:
+                        d_diff = abs(float(td) - float(cd))
+                        if d_diff <= 0.05:
+                            p_ou_e += 1.5
+                            mov_dir_exact += 1
+                            sign = "+" if float(cd) > 0 else ""
+                            reasons.append(f"Mov O/U {lbl} {sign}{cd:g} ✓")
+                        elif d_diff <= 0.26:
+                            p_ou_e += 0.75
+                            mov_dir_exact += 1
             elif cp and cp.get("ou_mov_dir") and cp.get("ou_mov_dir") != tp.get("ou_mov_dir"):
                 divergences.append(f"Mov O/U {lbl} distinto")
         if tp.get("ou_res"):
@@ -2482,11 +3347,11 @@ def _score_deep_similarity(
         or (mov_dir_total == 1 and mov_dir_hits >= 1)
     )
 
-    # --- PILAR 3: Movimiento de Hándicap y Resultado H2H (peso 18) ---
+    # --- PILAR 3: Último H2H (Casa/Fuera sin conflictos: Movimiento + Cover) (peso 32) ---
     p2_e = 0.0
     p2_p = 0.0
 
-    def _eval_h2h_block(th: Optional[Dict[str, Any]], ch: Optional[Dict[str, Any]], w_scale: float, hit_key: str, lbl: str) -> None:
+    def _eval_h2h_block(th: Optional[Dict[str, Any]], ch: Optional[Dict[str, Any]], w_scale: float, hit_key: str, lbl: str, allow_div: bool = False) -> None:
         nonlocal p2_e, p2_p
         if not th:
             return
@@ -2522,16 +3387,97 @@ def _score_deep_similarity(
         if local_p > 0:
             ratio = local_e / local_p
             if ratio >= 0.72:
-                col_hits[hit_key] = "exact"
-                mov_txt = ch.get("movement") if ch else ""
-                reasons.append(f"{lbl} {mov_txt or th.get('mov_dir') or ''}".strip())
+                if col_hits[hit_key] == "miss":
+                    col_hits[hit_key] = "exact"
+                if allow_div:
+                    mov_txt = ch.get("movement") if ch else ""
+                    reasons.append(f"{lbl} {mov_txt or th.get('mov_dir') or ''}".strip())
             elif ratio >= 0.42:
-                col_hits[hit_key] = "partial"
-            elif ch and th.get("mov_dir") and ch.get("mov_dir") != th.get("mov_dir"):
+                if col_hits[hit_key] == "miss":
+                    col_hits[hit_key] = "partial"
+            elif allow_div and ch and th.get("mov_dir") and ch.get("mov_dir") != th.get("mov_dir"):
                 divergences.append(f"{lbl} mov {ch.get('mov_dir')}")
 
-    _eval_h2h_block(target_feat.get("h2h_stadium"), cand_feat.get("h2h_stadium"), 1.0, "h2h_stadium", "H2H Est")
-    _eval_h2h_block(target_feat.get("h2h_general"), cand_feat.get("h2h_general"), 0.7, "h2h_general", "H2H Gen")
+    t_last_h2h = target_feat.get("last_h2h") or _resolve_last_h2h(target_feat.get("h2h_stadium"), target_feat.get("h2h_general"), t_ah)
+    c_last_h2h = cand_feat.get("last_h2h") or _resolve_last_h2h(cand_feat.get("h2h_stadium"), cand_feat.get("h2h_general"), c_ah)
+    mov_es_map = {"UP": "Sube", "DOWN": "Baja", "SAME": "Igual"}
+
+    if t_last_h2h and (t_last_h2h.get("mov_dir") or t_last_h2h.get("cover") or t_last_h2h.get("start_bucket") is not None):
+        t_venue = t_last_h2h["venue"]
+        last_hit_key = "h2h_stadium" if t_venue == "STADIUM" else "h2h_general"
+        venue_es = "Casa" if t_venue == "STADIUM" else "Fuera"
+
+        lh_e = 0.0
+        lh_p = 0.0
+        venue_ok = bool(c_last_h2h and c_last_h2h.get("venue") == t_venue)
+        lh_p += 4.0
+        p2_p += 4.0
+        if venue_ok:
+            lh_e += 4.0
+            p2_e += 4.0
+
+        mov_ok = True
+        if t_last_h2h.get("mov_dir"):
+            lh_p += 5.0
+            p2_p += 5.0
+            mov_ok = bool(venue_ok and c_last_h2h.get("mov_dir") == t_last_h2h["mov_dir"])
+            if mov_ok:
+                lh_e += 5.0
+                p2_e += 5.0
+
+        cov_ok = True
+        if t_last_h2h.get("cover"):
+            lh_p += 6.0
+            p2_p += 6.0
+            cov_ok = bool(venue_ok and c_last_h2h.get("cover") == t_last_h2h["cover"])
+            if cov_ok:
+                lh_e += 6.0
+                p2_e += 6.0
+
+        if t_last_h2h.get("start_bucket") is not None:
+            lh_p += 4.5
+            p2_p += 4.5
+            if venue_ok and c_last_h2h.get("start_ah") is not None and t_last_h2h.get("start_ah") is not None and abs(float(t_last_h2h["start_ah"]) - float(c_last_h2h["start_ah"])) < 0.01:
+                lh_e += 4.5
+                p2_e += 4.5
+            elif venue_ok and c_last_h2h.get("start_bucket") is not None and abs(float(t_last_h2h["start_bucket"]) - float(c_last_h2h["start_bucket"])) < 0.01:
+                lh_e += 3.6
+                p2_e += 3.6
+
+        t_h2h_block = target_feat.get(last_hit_key)
+        c_h2h_block = cand_feat.get(last_hit_key)
+        if t_h2h_block and t_h2h_block.get("real_result"):
+            lh_p += 1.5
+            p2_p += 1.5
+            if venue_ok and c_h2h_block and c_h2h_block.get("real_result") == t_h2h_block["real_result"]:
+                lh_e += 1.5
+                p2_e += 1.5
+
+        if lh_p > 0:
+            ratio = lh_e / lh_p
+            if venue_ok and mov_ok and cov_ok and (t_last_h2h.get("mov_dir") or t_last_h2h.get("cover")):
+                col_hits[last_hit_key] = "exact"
+                m_txt = mov_es_map.get(t_last_h2h.get("mov_dir"), "")
+                c_txt = cov_es_map.get(t_last_h2h.get("cover"), "")
+                detail = " · ".join(x for x in (m_txt, c_txt) if x)
+                reasons.append(f"H2H {venue_es} {detail} ✓".strip())
+            elif venue_ok and ratio >= 0.42:
+                col_hits[last_hit_key] = "partial"
+                if not mov_ok and c_last_h2h and c_last_h2h.get("mov_dir"):
+                    divergences.append(f"H2H {venue_es} mov {mov_es_map.get(c_last_h2h['mov_dir'], c_last_h2h['mov_dir'])}")
+                elif not cov_ok and c_last_h2h and c_last_h2h.get("cover"):
+                    divergences.append(f"H2H {venue_es} {cov_es_map.get(c_last_h2h['cover'], c_last_h2h['cover'])}")
+            elif not venue_ok:
+                divergences.append(f"Último H2H distinto ({'Casa' if c_last_h2h and c_last_h2h.get('venue') == 'STADIUM' else 'Fuera'})")
+
+        # Evaluar el bloque H2H secundario (si existe y NO es la misma sede que last_h2h) con peso suave sin divergencias
+        other_key = "h2h_general" if t_venue == "STADIUM" else "h2h_stadium"
+        other_lbl = "H2H Gen" if t_venue == "STADIUM" else "H2H Est"
+        _eval_h2h_block(target_feat.get(other_key), cand_feat.get(other_key), 0.35, other_key, other_lbl, allow_div=False)
+    else:
+        _eval_h2h_block(target_feat.get("h2h_stadium"), cand_feat.get("h2h_stadium"), 1.0, "h2h_stadium", "H2H Est", allow_div=True)
+        _eval_h2h_block(target_feat.get("h2h_general"), cand_feat.get("h2h_general"), 0.7, "h2h_general", "H2H Gen", allow_div=False)
+
     h2h_pct = round((p2_e / p2_p) * 100.0, 1) if p2_p > 0 else None
 
     # --- PILAR 4: Comparativas Indirectas Ind. Local + Ind. Visitante (peso 16) ---
@@ -2698,18 +3644,18 @@ def _score_deep_similarity(
 
     # Normalización ponderada total sobre los pilares disponibles
     weight_map = [
+        (h2h_pct, 32.0),
         (core_pct, 24.0),
-        (ou_pct, 18.0),
-        (h2h_pct, 18.0),
-        (ind_pct, 16.0),
-        (col3_pct, 10.0),
-        (ficha_pct, 14.0),
+        (ou_pct, 14.0),
+        (ind_pct, 10.0),
+        (col3_pct, 8.0),
+        (ficha_pct, 12.0),
     ]
     total_w = sum(w for pct, w in weight_map if pct is not None)
     weighted_sum = sum((pct / 100.0) * w for pct, w in weight_map if pct is not None)
     similarity_pct = round((weighted_sum / total_w) * 100.0, 1) if total_w > 0 else 0.0
 
-    # Retro-compatibilidad con Matriz 2x2: Mercado (Core+OU+H2H+Ind+Col3) vs Ficha
+    # Retro-compatibilidad con Matriz 2x2: Mercado (H2H+Core+OU+Ind+Col3) vs Ficha
     mkt_parts = [(pct, w) for pct, w in weight_map[:5] if pct is not None]
     mkt_w = sum(w for _, w in mkt_parts)
     market_pct = round((sum((pct / 100.0) * w for pct, w in mkt_parts) / mkt_w) * 100.0, 1) if mkt_w > 0 else 50.0
@@ -2725,8 +3671,8 @@ def _score_deep_similarity(
         "similarity_pct": similarity_pct,
         "market_pct": market_pct,
         "profile_pct": profile_pct,
-        "market_score": round((market_pct / 100.0) * 86.0, 1),
-        "profile_score": round(((profile_pct or 0.0) / 100.0) * 14.0, 1),
+        "market_score": round((market_pct / 100.0) * 88.0, 1),
+        "profile_score": round(((profile_pct or 0.0) / 100.0) * 12.0, 1),
         "ou_mov_match": ou_mov_match,
         "pillars": {
             "core_pct": core_pct,
@@ -2845,25 +3791,7 @@ def _build_verdict(cohort: List[Dict[str, Any]], target_prof: Dict[str, Any]) ->
             "signal_code": "DOG",
             "confidence": conf,
             "tone": "warn",
-            "summary": f"En {n} similares, el no-favorito ({dog_label}) cubre o puntúa en el {dog_p}%.",
-            **stats,
-        }
-    if over_p >= 68.0:
-        return {
-            "signal": "SEÑAL OVER GOLES",
-            "signal_code": "OVER",
-            "confidence": "MEDIA",
-            "tone": "info",
-            "summary": f"AH equilibrado ({fav_p}%/{dog_p}%), pero el Over alcanza el {over_p}% ({stats['avg_goals']} goles/p).",
-            **stats,
-        }
-    if under_p >= 68.0:
-        return {
-            "signal": "SEÑAL UNDER GOLES",
-            "signal_code": "UNDER",
-            "confidence": "MEDIA",
-            "tone": "info",
-            "summary": f"AH equilibrado ({fav_p}%/{dog_p}%), pero el Under domina con el {under_p}% ({stats['avg_goals']} goles/p).",
+            "summary": f"En {n} similares de Favorito+Mov, el no-favorito ({dog_label}) cubre en el {dog_p}%.",
             **stats,
         }
     return {
@@ -2871,7 +3799,7 @@ def _build_verdict(cohort: List[Dict[str, Any]], target_prof: Dict[str, Any]) ->
         "signal_code": "NO_BET",
         "confidence": "BAJA",
         "tone": "neutral",
-        "summary": f"División pareja en {n} similares: Fav {fav_p}% vs Rival {dog_p}% (Push {stats['push_pct']}%).",
+        "summary": f"División pareja en {n} precedentes de Favorito+Mov: Fav {fav_p}% vs Rival {dog_p}% (Push {stats['push_pct']}%).",
         **stats,
     }
 
@@ -3025,11 +3953,14 @@ def search_pattern_v2(
 ) -> Dict[str, Any]:
     """Fase 1 rápida: Patrón Base + Tarjetas Explorador + 5 Pilares de mercado/O-U (SIN etiquetas)."""
     t0 = time.perf_counter()
-    use_archive_index = (not CARDS_DB_PATH.exists()) and (_get_explorer_archive_db() is not None)
+    cards_path = _resolve_cards_db_path()
+    use_cards_indexed = bool(_IS_RENDER and cards_path is not None and _cards_db_has_ah_bucket_index(cards_path))
+    use_archive_index = (not use_cards_indexed) and (cards_path is None) and (_get_explorer_archive_db() is not None)
     idx_path = _ensure_archive_signature_index() if use_archive_index else None
     if idx_path is None:
         use_archive_index = False
-        _build_cards_cache()
+        if not use_cards_indexed:
+            _build_cards_cache()
 
     target_id = str(target_match.get("match_id") or target_match.get("id") or "")
     target_prof = compute_team_profile_and_tags(target_match, match_id=target_id)
@@ -3070,7 +4001,9 @@ def search_pattern_v2(
     target_feat = _extract_card_features(target_card)
 
     target_bucket = float(normalize_ah_bucket(target_ah))
-    if use_archive_index and idx_path is not None:
+    if use_cards_indexed and cards_path is not None:
+        pool_raw, total_scanned = _query_cards_db_by_bucket(cards_path, target_bucket, target_ah)
+    elif use_archive_index and idx_path is not None:
         pool_raw, total_scanned = _query_archive_sigs_by_bucket(idx_path, target_bucket, target_ah)
     else:
         with _CARDS_LOCK:
@@ -3092,7 +4025,7 @@ def search_pattern_v2(
                     if len(pool_raw) >= 500:
                         break
 
-    shortlist, tier1_total = _select_pattern_candidates(
+    shortlist, tier1_sel, tier2_sel, strict_anchor_applied = _select_pattern_candidates(
         target_sig=target_sig,
         target_feat=target_feat,
         pool_raw=pool_raw,
@@ -3108,6 +4041,11 @@ def search_pattern_v2(
     enriched: List[Dict[str, Any]] = []
     enriched_cards_map: Dict[str, Dict[str, Any]] = {}
     target_ou = target_sig.get("ou")
+    t_last_h2h = target_feat.get("last_h2h") or target_sig.get("last_h2h")
+    t_fav_prev = target_feat.get("favorite_previous") or _resolve_fav_prev(target_sig, target_ah)
+    t_ph = target_feat.get("prev_home") or target_sig.get("prev_home")
+    t_pa = target_feat.get("prev_away") or target_sig.get("prev_away")
+
     for p_tier, _pre, mid, doc in shortlist:
         card = cards_map.get(mid)
         if not card:
@@ -3135,11 +4073,38 @@ def search_pattern_v2(
                 ou_res = "PUSH"
 
         cand_feat = _extract_card_features(card_enriched)
-        deep = _score_deep_similarity(target_feat, cand_feat, target_prof, None, p_tier, ficha_hydrated=False)
+        cand_last_h2h = cand_feat.get("last_h2h") or _resolve_last_h2h(doc.get("h2h_stadium"), doc.get("h2h_general"), cand_ah)
+        cand_fav_prev = cand_feat.get("favorite_previous") or _resolve_fav_prev(doc, cand_ah)
+        tier_info = _classify_pattern_tier(
+            target_ah=target_ah,
+            target_bucket=target_bucket,
+            target_last_h2h=t_last_h2h,
+            target_fav_prev=t_fav_prev,
+            target_ph=t_ph,
+            target_pa=t_pa,
+            cand_ah=cand_ah,
+            cand_last_h2h=cand_last_h2h,
+            cand_fav_prev=cand_fav_prev,
+            cand_ph=cand_feat.get("prev_home"),
+            cand_pa=cand_feat.get("prev_away"),
+        )
+        final_tier = tier_info["tier"]
+        if final_tier == 0:
+            continue
+
+        deep = _score_favorite_movement_similarity(
+            target_ah=target_ah,
+            target_last_h2h=t_last_h2h,
+            target_fav_prev=t_fav_prev,
+            cand_ah=cand_ah,
+            cand_last_h2h=cand_last_h2h,
+            cand_fav_prev=cand_fav_prev,
+            cls=tier_info,
+        )
         sim_pct = deep["similarity_pct"]
         m_pct = deep["market_pct"]
         pillars = deep["pillars"]
-        exact_ah = (cand_ah is not None and abs(cand_ah - target_ah) < 0.01)
+        exact_ah = tier_info["exact_ah"]
 
         q_key = "other_prof_high_mkt" if m_pct >= 65.0 else "other_prof_part_mkt"
         raw_date = str(cand.get("date") or doc.get("date") or "").split(" ")[0]
@@ -3160,7 +4125,25 @@ def search_pattern_v2(
             "wdl_1x2": wdl_1x2,
             "ou_res": ou_res,
             "exact_ah": exact_ah,
-            "pattern_tier": p_tier,
+            "pattern_tier": final_tier,
+            "h2h_anchor_match": tier_info["h2h_anchor_ok"],
+            "h2h_exact_mov_match": tier_info["h2h_exact_mov_ok"],
+            "h2h_mov_match": tier_info["h2h_mov_ok"],
+            "h2h_cover_match": tier_info["h2h_cover_ok"],
+            "fav_prev_match": tier_info["fav_prev_ok"],
+            "fav_prev_wdl_match": tier_info["fav_prev_wdl_ok"],
+            "fav_prev_ah_match": tier_info["fav_prev_ah_ok"],
+            "fav_prev_exact_ah_match": tier_info["fav_prev_exact_ah_ok"],
+            "fav_prev_mov_match": tier_info["fav_prev_mov_ok"],
+            "fav_prev_cov_match": tier_info["fav_prev_cov_ok"],
+            "last_h2h_venue": (cand_last_h2h or {}).get("venue"),
+            "last_h2h_movement": (cand_last_h2h or {}).get("movement_display") or (cand_last_h2h or {}).get("movement"),
+            "last_h2h_mov_dir": (cand_last_h2h or {}).get("mov_dir"),
+            "last_h2h_cover": (cand_last_h2h or {}).get("cover"),
+            "fav_prev_wdl": (cand_fav_prev or {}).get("wdl_result"),
+            "fav_prev_ah": (cand_fav_prev or {}).get("team_market_line"),
+            "fav_prev_mov_dir": (cand_fav_prev or {}).get("mov_dir"),
+            "fav_prev_cover": (cand_fav_prev or {}).get("cover"),
             "ficha_hydrated": False,
             "has_full_ficha": False,
             "similarity_pct": sim_pct,
@@ -3170,11 +4153,11 @@ def search_pattern_v2(
             "profile_pct": None,
             "pillars": pillars,
             "col_hits": deep["col_hits"],
-            "ou_match": (pillars.get("ou_pct") or 0) >= 60.0,
-            "ou_mov_match": deep["ou_mov_match"],
-            "h2h_match": (pillars.get("h2h_pct") or 0) >= 60.0,
-            "ind_match": (pillars.get("ind_pct") or 0) >= 60.0,
-            "col3_match": (pillars.get("col3_pct") or 0) >= 60.0,
+            "ou_match": False,
+            "ou_mov_match": False,
+            "h2h_match": tier_info["h2h_anchor_ok"],
+            "ind_match": False,
+            "col3_match": False,
             "ficha_match": False,
             "quadrant": q_key,
             "matched_reasons": deep["matched_reasons"],
@@ -3189,41 +4172,56 @@ def search_pattern_v2(
             "headline_reason": "",
         })
 
+    anchor_enriched = [r for r in enriched if r["pattern_tier"] in (1, 2)]
+    if len(anchor_enriched) >= MIN_STRICT_ANCHOR_COUNT:
+        enriched = anchor_enriched
+        strict_anchor_applied = True
+    else:
+        strict_anchor_applied = False
+
+    tier1_total = sum(1 for r in enriched if r["pattern_tier"] == 1)
+    tier2_total = sum(1 for r in enriched if r["pattern_tier"] == 2)
+    anchor_match_total = tier1_total + tier2_total
+
     enriched.sort(
         key=lambda r: (
-            r["similarity_pct"],
             -r["pattern_tier"],
-            r["pillars"].get("ou_pct") or 0.0,
-            r["pillars"].get("h2h_pct") or 0.0,
-            r["pillars"].get("ind_pct") or 0.0,
+            1 if r["h2h_exact_mov_match"] else 0,
+            r["similarity_pct"],
+            1 if r["exact_ah"] else 0,
+            1 if r["fav_prev_wdl_match"] else 0,
+            1 if r["fav_prev_exact_ah_match"] else 0,
         ),
         reverse=True,
     )
 
-    # Cohorte principal de alta similitud para el Veredicto Dual (AH + O/U)
-    high_sim = [r for r in enriched if r["similarity_pct"] >= 70.0]
-    verdict_cohort = high_sim if len(high_sim) >= 6 else enriched[:15]
+    # Cohorte principal priorizando Tier 1 (H2H Mov+Cov + Fav Res+AH) -> Tier 1+2 -> Top 25
+    tier1_rows = [r for r in enriched if r["pattern_tier"] == 1]
+    tier12_rows = [r for r in enriched if r["pattern_tier"] in (1, 2)]
+    if len(tier1_rows) >= 5:
+        verdict_cohort = tier1_rows[:30]
+    elif len(tier12_rows) >= 5:
+        verdict_cohort = tier12_rows[:30]
+    else:
+        verdict_cohort = enriched[:25]
     verdict = _build_verdict(verdict_cohort, target_prof)
     ou_verdict = _build_ou_verdict(verdict_cohort, enriched, target_feat)
 
-    # Escalera de convergencia (6 escalones)
+    # Escalera de convergencia enfocada en Favorito + Movimiento
     ladder_defs = [
-        ("Top 5 Máxima Similitud", enriched[:5]),
-        ("Top 10 Más Similares", enriched[:10]),
-        ("Top 20 Más Similares", enriched[:20]),
-        ("Similitud >= 75%", [r for r in enriched if r["similarity_pct"] >= 75.0]),
-        ("Similitud >= 65%", [r for r in enriched if r["similarity_pct"] >= 65.0]),
-        (f"Muestra Base (Top {len(enriched)})", enriched),
+        ("Tier 1 · Exacto H2H Mov+Cov + Fav Res+AH", [r for r in enriched if r["pattern_tier"] == 1]),
+        ("H2H Movimiento Exacto + Cubre", [r for r in enriched if r["h2h_exact_mov_match"] and r["h2h_cover_match"]]),
+        ("Tier 1+2 · H2H Mov+Cov + Fav Parcial", [r for r in enriched if r["pattern_tier"] in (1, 2)]),
+        ("Mismo Resultado Último Fav (V/E/D)", [r for r in enriched if r["fav_prev_wdl_match"]]),
+        ("Mismo Rango AH Previo del Fav", [r for r in enriched if r["fav_prev_ah_match"]]),
+        (f"Muestra Total Filtrada ({len(enriched)})", enriched),
     ]
     similarity_ladder = []
     for label, sub in ladder_defs:
         agg = _aggregate_records(sub)
         similarity_ladder.append({"label": label, **agg})
 
-    # Fase 1: Sin etiquetas hasta que se hidraten las fichas en 2º plano
     tag_cohorts: List[Dict[str, Any]] = []
-
-    # Matriz 2x2: Perfil Equipos x Mercado
     m_cells: Dict[str, List[Dict[str, Any]]] = {
         "high_prof_high_mkt": [],
         "high_prof_part_mkt": [],
@@ -3237,18 +4235,15 @@ def search_pattern_v2(
         key: _aggregate_records(rows)
         for key, rows in m_cells.items()
     }
-
-    anti_trap_checklist = _build_anti_trap_checklist(target_prof, verdict_cohort, tag_cohorts)
+    anti_trap_checklist: List[Dict[str, str]] = []
 
     top_matches = enriched[:max(1, min(top_n, 150))]
     explorer_results: List[Dict[str, Any]] = []
-    missing_ficha_ids: List[str] = []
 
     for rank_idx, r in enumerate(top_matches, start=1):
         card = enriched_cards_map.get(r["match_id"])
         if not card:
             continue
-        missing_ficha_ids.append(r["match_id"])
         card_copy = dict(card)
         cand = dict(card_copy.get("candidate") or {})
         if not cand.get("score") or "?" in str(cand.get("score")) or cand.get("score") == "-":
@@ -3263,13 +4258,31 @@ def search_pattern_v2(
             "pillars": r["pillars"],
             "col_hits": r["col_hits"],
             "pattern_tier": r["pattern_tier"],
+            "h2h_anchor_match": r["h2h_anchor_match"],
+            "h2h_exact_mov_match": r["h2h_exact_mov_match"],
+            "h2h_mov_match": r["h2h_mov_match"],
+            "h2h_cover_match": r["h2h_cover_match"],
+            "fav_prev_match": r["fav_prev_match"],
+            "fav_prev_wdl_match": r["fav_prev_wdl_match"],
+            "fav_prev_ah_match": r["fav_prev_ah_match"],
+            "fav_prev_exact_ah_match": r["fav_prev_exact_ah_match"],
+            "fav_prev_mov_match": r["fav_prev_mov_match"],
+            "fav_prev_cov_match": r["fav_prev_cov_match"],
+            "last_h2h_venue": r["last_h2h_venue"],
+            "last_h2h_movement": r["last_h2h_movement"],
+            "last_h2h_mov_dir": r["last_h2h_mov_dir"],
+            "last_h2h_cover": r["last_h2h_cover"],
+            "fav_prev_wdl": r["fav_prev_wdl"],
+            "fav_prev_ah": r["fav_prev_ah"],
+            "fav_prev_mov_dir": r["fav_prev_mov_dir"],
+            "fav_prev_cover": r["fav_prev_cover"],
             "ficha_hydrated": False,
             "has_full_ficha": False,
-            "ou_match": r["ou_match"],
-            "ou_mov_match": r["ou_mov_match"],
+            "ou_match": False,
+            "ou_mov_match": False,
             "h2h_match": r["h2h_match"],
-            "ind_match": r["ind_match"],
-            "col3_match": r["col3_match"],
+            "ind_match": False,
+            "col3_match": False,
             "ficha_match": False,
             "exact_ah": r["exact_ah"],
             "fav_cover": r["fav_cover"],
@@ -3289,6 +4302,46 @@ def search_pattern_v2(
         }
         explorer_results.append(card_copy)
 
+    mov_lbl = {"UP": "↑ Sube", "DOWN": "↓ Baja", "SAME": "= Igual"}.get((t_last_h2h or {}).get("mov_dir") or "", "")
+    cov_lbl = {"COVER": "Cubre", "NO_COVER": "No Cubre", "PUSH": "Push"}.get((t_last_h2h or {}).get("cover") or "", "")
+    venue_lbl = "Casa (Estadio)" if (t_last_h2h or {}).get("venue") == "STADIUM" else ("Fuera (General)" if (t_last_h2h or {}).get("venue") == "GENERAL" else "")
+    mov_disp = (t_last_h2h or {}).get("movement_display") or (t_last_h2h or {}).get("movement") or ""
+
+    fp_line = None
+    fp_cov_lbl = ""
+    fp_wdl_lbl = ""
+    fp_mov_lbl = ""
+    if isinstance(t_fav_prev, dict):
+        fp_line = t_fav_prev.get("team_market_line") if t_fav_prev.get("team_market_line") is not None else t_fav_prev.get("ah_bucket")
+        fp_cov_lbl = {"COVER": "Cubre", "NO_COVER": "No Cubre", "PUSH": "Push"}.get(t_fav_prev.get("cover") or "", "")
+        fp_wdl_lbl = {"W": "Ganó (V)", "D": "Empató (E)", "L": "Perdió (D)"}.get(t_fav_prev.get("wdl_result") or "", "")
+        fp_mov_lbl = {"UP": "Cuota ↑ Sube", "DOWN": "Cuota ↓ Baja", "SAME": "Cuota = Igual"}.get(t_fav_prev.get("mov_dir") or "", "")
+
+    h2h_anchor_parts = [x for x in (venue_lbl, mov_disp, mov_lbl, cov_lbl) if x]
+    fav_prev_parts = [x for x in (fp_wdl_lbl, f"AH {_format_ah(fp_line)}" if fp_line is not None else "", fp_mov_lbl, fp_cov_lbl) if x]
+
+    anchor_text_parts = []
+    if h2h_anchor_parts:
+        anchor_text_parts.append(f"#1 Último H2H: {' · '.join(h2h_anchor_parts)}")
+    else:
+        anchor_text_parts.append("#1 Sin H2H previo (filtra por Fav Prev)")
+    if fav_prev_parts:
+        anchor_text_parts.append(f"#2 Último Fav: {' · '.join(fav_prev_parts)}")
+
+    target_anchor_summary = {
+        "fav_side": _get_favorite_side(target_ah),
+        "ah": target_ah,
+        "ah_bucket": target_bucket,
+        "last_h2h": t_last_h2h,
+        "favorite_previous": t_fav_prev,
+        "strict_anchor_applied": strict_anchor_applied,
+        "min_strict_anchor_count": MIN_STRICT_ANCHOR_COUNT,
+        "tier1_count": tier1_total,
+        "tier2_count": tier2_total,
+        "anchor_match_count": anchor_match_total,
+        "text": " | ".join(anchor_text_parts),
+    }
+
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
     return {
         "status": "success",
@@ -3298,23 +4351,30 @@ def search_pattern_v2(
         "shortlist_size": len(enriched),
         "runtime_profile": {
             "is_render": _IS_RENDER,
-            "source": "archive_index" if use_archive_index else (_CARDS_META.get("source") or "cards"),
-            "bg_target_total": 12 if _IS_RENDER else 20,
-            "bg_chunk_size": 2 if _IS_RENDER else 4,
+            "source": "cards_indexed" if use_cards_indexed else ("archive_index" if use_archive_index else (_CARDS_META.get("source") or "cards")),
+            "bg_target_total": 0,
+            "bg_chunk_size": 0,
         },
         "tier1_count": tier1_total,
+        "tier2_count": tier2_total,
+        "anchor_match_count": anchor_match_total,
+        "strict_anchor_applied": strict_anchor_applied,
+        "target_anchor_summary": target_anchor_summary,
         "hydrated_ficha_count": 0,
         "full_ficha_count": 0,
-        "missing_ficha_ids": missing_ficha_ids,
+        "missing_ficha_ids": [],
         "target": target_prof,
         "target_explorer_card": target_card,
         "target_pre_match_context": target_pc,
         "target_ou_summary": {
             "ou": target_feat.get("ou"),
+            "ou_bucket": target_feat.get("ou_bucket"),
             "prev_home": target_feat.get("prev_home"),
             "prev_away": target_feat.get("prev_away"),
             "h2h_stadium": target_feat.get("h2h_stadium"),
             "h2h_general": target_feat.get("h2h_general"),
+            "ind_local": target_feat.get("ind_local"),
+            "ind_visitante": target_feat.get("ind_visitante"),
             "text": ou_verdict.get("target_ou_mov_text", ""),
         },
         "verdict": verdict,
@@ -3402,7 +4462,8 @@ def deep_download_and_rescore(
     target_card = build_explorer_card(target_match) or {}
     target_feat = _extract_card_features(target_card)
     target_sig = _extract_target_signature(target_match)
-    target_ah = target_feat.get("ah")
+    target_ah = target_feat.get("ah") if target_feat.get("ah") is not None else target_sig.get("ah")
+    target_bucket = float(normalize_ah_bucket(target_ah)) if target_ah is not None else 0.0
 
     cards_map = _fetch_explorer_cards_bulk(clean_ids)
     payloads = _fetch_match_payloads_bulk(clean_ids)
@@ -3500,6 +4561,8 @@ def deep_download_and_rescore(
                 hydrated.append(item)
 
     # Preparar target signature para determinar pattern_tier
+    t_last_h2h = target_feat.get("last_h2h") or target_sig.get("last_h2h")
+    t_fav_prev = target_feat.get("favorite_previous") or _resolve_fav_prev(target_sig, target_ah)
     t_ph = target_feat.get("prev_home") or target_sig.get("prev_home")
     t_pa = target_feat.get("prev_away") or target_sig.get("prev_away")
 
@@ -3526,21 +4589,21 @@ def deep_download_and_rescore(
 
         is_full = (prof.get("profile_quality") == "full")
         cand_feat = _extract_card_features(card)
-        c_ph = cand_feat.get("prev_home")
-        c_pa = cand_feat.get("prev_away")
-
-        # Calcular pattern_tier exacto
-        ph_ok = (not t_ph) or (
-            c_ph is not None
-            and (t_ph.get("ah_bucket") is None or c_ph.get("ah_bucket") == t_ph.get("ah_bucket"))
-            and (t_ph.get("cover") is None or c_ph.get("cover") == t_ph.get("cover"))
+        cand_ah_val = cand_feat.get("ah") if cand_feat.get("ah") is not None else prof.get("ah")
+        tier_info = _classify_pattern_tier(
+            target_ah=target_ah,
+            target_bucket=target_bucket,
+            target_last_h2h=t_last_h2h,
+            target_fav_prev=t_fav_prev,
+            target_ph=t_ph,
+            target_pa=t_pa,
+            cand_ah=cand_ah_val,
+            cand_last_h2h=cand_feat.get("last_h2h"),
+            cand_fav_prev=cand_feat.get("favorite_previous"),
+            cand_ph=cand_feat.get("prev_home"),
+            cand_pa=cand_feat.get("prev_away"),
         )
-        pa_ok = (not t_pa) or (
-            c_pa is not None
-            and (t_pa.get("ah_bucket") is None or c_pa.get("ah_bucket") == t_pa.get("ah_bucket"))
-            and (t_pa.get("cover") is None or c_pa.get("cover") == t_pa.get("cover"))
-        )
-        p_tier = 1 if (ph_ok and pa_ok) else (2 if (ph_ok or pa_ok) else 3)
+        p_tier = tier_info["tier"]
 
         deep = _score_deep_similarity(
             target_feat,
@@ -3586,6 +4649,8 @@ def deep_download_and_rescore(
             "prev_away_ou": (card.get("prev_away") or {}).get("ou"),
             "h2h_stadium": card.get("h2h_stadium"),
             "h2h_general": card.get("h2h_general"),
+            "ind_local": card.get("ind_local"),
+            "ind_visitante": card.get("ind_visitante"),
             "_pv2": {
                 "rank": 0,
                 "similarity_pct": deep["similarity_pct"],
@@ -3594,6 +4659,8 @@ def deep_download_and_rescore(
                 "pillars": pillars,
                 "col_hits": deep["col_hits"],
                 "pattern_tier": p_tier,
+                "h2h_anchor_match": tier_info["h2h_anchor_ok"],
+                "fav_prev_match": tier_info["fav_prev_ok"],
                 "ficha_hydrated": is_full,
                 "has_full_ficha": is_full,
                 "ou_match": (pillars.get("ou_pct") or 0) >= 60.0,

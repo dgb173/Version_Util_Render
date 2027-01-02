@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/ou_context_analyzer.css') }}?v={{ range(1000, 9999) | random }}">
     <script src="{{ url_for('static', filename='js/ah_category_rules_data.js') }}?v={{ range(1000, 9999) | random }}"></script>
     <script src="{{ url_for('static', filename='js/ou_context_analyzer.js') }}?v={{ range(1000, 9999) | random }}"></script>
+    <script src="{{ url_for('static', filename='js/previous_h2h_compare.js') }}?v={{ range(1000, 9999) | random }}"></script>
     <style>
         .table-action-btn {
             width: 32px !important;
@@ -12214,6 +12215,9 @@
                 if (typeof hydrateVisiblePreContextOu === 'function') {
                     hydrateVisiblePreContextOu(panel);
                 }
+                if (window.PreviousH2hCompare && typeof window.PreviousH2hCompare.updateComparison === 'function') {
+                    window.PreviousH2hCompare.updateComparison(panel);
+                }
             } else {
                 momentsContainer.classList.add('hide-previous');
             }
@@ -12276,36 +12280,29 @@
                 )
                 : (pc?.main_match_odds?.goals_linea ?? pc?.goal_line ?? pc?.goals_linea ?? pc?.ou_line ?? current?.goal_line ?? current?.ou_line ?? '');
 
-            const rawH2h = pc?.h2h_general || pc?.h2h_stadium || {};
-            let previous = context.previous || null;
-            if (!previous && rawH2h?.match6_id) {
-                const cutoff = String(rawH2h.date6 || '');
-                const historyFor = team => sameTeamName(team, currentHome)
-                    ? asRows(pc?.recent_home_matches_same_league_general || pc?.recent_home_matches_all || pc?.recent_home_matches)
-                    : asRows(pc?.recent_away_matches_same_league_general || pc?.recent_away_matches_all || pc?.recent_away_matches);
-                const olderAtVenue = (team, role) => historyFor(team).filter(item => {
-                    const correctRole = role === 'home'
-                        ? sameTeamName(item?.home ?? item?.home_team, team)
-                        : sameTeamName(item?.away ?? item?.away_team, team);
-                    return correctRole && (!cutoff || !item?.date || String(item.date) < cutoff);
-                });
-                const previousHome = rawH2h.h2h_gen_home || currentHome;
-                const previousAway = rawH2h.h2h_gen_away || currentAway;
-                previous = {
-                    date: rawH2h.date6,
-                    score: rawH2h.res6,
-                    ah_line: rawH2h.ah6,
-                    home_name: previousHome,
-                    away_name: previousAway,
-                    home_matches: olderAtVenue(previousHome, 'home'),
-                    away_matches: olderAtVenue(previousAway, 'away'),
-                };
-            }
-            const renderTeam = (teamName, role, venueMatches, allVenueMatches, allVenues = false, neutralLeague = false, refMatchDate = '', teamTargetAhRaw = parentCurrentAh, teamTargetOuRaw = parentCurrentOu) => {
+            let previous = (window.PreviousH2hCompare && typeof window.PreviousH2hCompare.resolveLatestPreviousH2h === 'function')
+                ? window.PreviousH2hCompare.resolveLatestPreviousH2h(
+                    pc,
+                    current,
+                    context.previous || null,
+                    currentHome,
+                    currentAway,
+                    { sameTeamName }
+                )
+                : (context.previous || null);
+            const renderTeam = (teamName, role, venueMatches, allVenueMatches, allVenues = false, neutralLeague = false, refMatchDate = '', teamTargetAhRaw = parentCurrentAh, teamTargetOuRaw = parentCurrentOu, explicitOpponent = '') => {
                 let wins = 0, draws = 0, losses = 0, ahCoverCount = 0, ahValidCount = 0, sameHaCount = 0, sameHaCoverCount = 0;
                 const defaultRecentLimit = neutralLeague ? 10 : 5;
                 const initialMode = neutralLeague ? 'all' : 'specific';
-                const opponentTeam = role === 'home' ? (current.away_name || pc?.away_name || currentAway) : (current.home_name || pc?.home_name || currentHome);
+                const isCurHomeTeam = sameTeamName(teamName, current.home_name || currentHome);
+                const isCurAwayTeam = sameTeamName(teamName, current.away_name || currentAway);
+                const opponentTeam = explicitOpponent || (
+                    isCurHomeTeam
+                        ? (current.away_name || pc?.away_name || currentAway)
+                        : (isCurAwayTeam
+                            ? (current.home_name || pc?.home_name || currentHome)
+                            : (role === 'home' ? (current.away_name || pc?.away_name || currentAway) : (current.home_name || pc?.home_name || currentHome)))
+                );
                 const opponentRoleLabel = role === 'home' ? 'Visitante' : 'Local';
                 const vsBtnLabel = role === 'home' ? 'vs Vis' : 'vs Loc';
 
@@ -12646,7 +12643,7 @@
                 return `<div class="pre-context-team" data-default-role="${esc(role)}" data-expanded="0" data-show-date-gap="0">
                     <div class="pre-context-team-head">
                         <div class="pre-context-team-title-wrap">
-                            <span class="pre-context-team-name pre-context-rival-name-link" data-team-name="${esc(teamName)}" data-team-id="${esc(role === 'home' ? (current.home_id || pc?.home_id || '') : (current.away_id || pc?.away_id || ''))}" onclick="openTeamHistoryPopup('${esc(teamName)}', '', '${esc(parentMatchId)}', '${esc(currentLeagueId)}', event, '${esc(role === 'home' ? (current.home_id || pc?.home_id || '') : (current.away_id || pc?.away_id || ''))}', '${esc(opponentTeam)}', '${neutralLeague ? 'all' : (role === 'home' ? 'home' : 'away')}', '${neutralLeague ? 'all' : (role === 'home' ? 'away' : 'home')}')" title="Ver historial completo de ${esc(teamName)} (Casa, Fuera, AH)">${esc(teamName)}</span>
+                            <span class="pre-context-team-name pre-context-rival-name-link" data-team-name="${esc(teamName)}" data-team-id="${esc(isCurHomeTeam ? (current.home_id || pc?.home_id || '') : (isCurAwayTeam ? (current.away_id || pc?.away_id || '') : (role === 'home' ? (current.home_id || pc?.home_id || '') : (current.away_id || pc?.away_id || ''))))}" onclick="openTeamHistoryPopup('${esc(teamName)}', '', '${esc(parentMatchId)}', '${esc(currentLeagueId)}', event, '${esc(isCurHomeTeam ? (current.home_id || pc?.home_id || '') : (isCurAwayTeam ? (current.away_id || pc?.away_id || '') : (role === 'home' ? (current.home_id || pc?.home_id || '') : (current.away_id || pc?.away_id || ''))))}', '${esc(opponentTeam)}', '${neutralLeague ? 'all' : (role === 'home' ? 'home' : 'away')}', '${neutralLeague ? 'all' : (role === 'home' ? 'away' : 'home')}')" title="Ver historial completo de ${esc(teamName)} (Casa, Fuera, AH)">${esc(teamName)}</span>
                             <button type="button" class="pre-context-pick-btn ms-1" style="padding:1px 5px; border:1px solid #cbd5e1; border-radius:3px; background:#fff; font-size:.58rem; color:#64748b; cursor:pointer;" onclick="quickSelectCustomRival(this, event, '${esc(role)}', '${esc(teamName)}')" title="Seleccionar '${esc(teamName)}' en el comparador de abajo"><i class="fa-regular fa-circle-dot me-1"></i>Comparar</button>
                             <span class="${initialRoleClass}">${initialRoleText}</span>
                         </div>
@@ -12886,15 +12883,22 @@
                 const momentTargetAh = isPrevious
                     ? (window.OuContextAnalyzer ? window.OuContextAnalyzer.pickValidAh(moment?.ah_line, moment?.ah) : (moment?.ah_line ?? ''))
                     : parentCurrentAh;
-                return `<section class="pre-context-moment">
-                    <div class="pre-context-moment-head"><div class="pre-context-moment-title">${title}</div><div class="pre-context-moment-meta" data-all-text="${esc(metaText)}" data-same-league-text="${esc(filteredMetaText)}">${esc(currentLeagueId ? filteredMetaText : metaText)}</div>${parentMatchId ? `<div class="pv2-ficha-actions"><button type="button" class="pv2-ficha-btn" onclick="window.PatternSearchV2 && window.PatternSearchV2.toggleFichaTags('${esc(parentMatchId)}', this, event)" title="Analizar etiquetas de Local, Visitante y Rivales Comunes"><i class="fa-solid fa-tags"></i>Etiquetas</button><button type="button" class="pv2-ficha-btn pv2-ficha-btn--v2" onclick="window.PatternSearchV2 && window.PatternSearchV2.openInNewTab('${esc(parentMatchId)}', this)" title="Abrir Búsqueda Patrón 2.0 en nueva pestaña (Formato Explorador)"><i class="fa-solid fa-wand-magic-sparkles"></i>Patrón 2.0</button></div>` : ''}<button type="button" class="pre-context-full-open" onclick="${parentMatchId ? `window.open('/ficha-completa/' + encodeURIComponent('${esc(parentMatchId)}'), '_blank')` : `openPreContextFullPopup(this.closest('.pre-context-moment'))`}" title="${parentMatchId ? 'Abrir Ficha Completa interactiva en una nueva pestaña' : 'Abrir tablas, fichas y comparador en una ventana amplia'}"><i class="fa-solid fa-up-right-from-square me-1"></i>Ficha completa</button></div>
+                const homeAllForMoment = isPrevious
+                    ? ((moment.home_matches_all && moment.home_matches_all.length) ? moment.home_matches_all : moment.home_matches)
+                    : ((moment.home_matches_all && moment.home_matches_all.length) ? moment.home_matches_all : ((pc?.recent_home_matches_all && pc.recent_home_matches_all.length) ? pc.recent_home_matches_all : ((pc?.recent_home_matches_same_league_general && pc.recent_home_matches_same_league_general.length) ? pc.recent_home_matches_same_league_general : moment.home_matches)));
+                const awayAllForMoment = isPrevious
+                    ? ((moment.away_matches_all && moment.away_matches_all.length) ? moment.away_matches_all : moment.away_matches)
+                    : ((moment.away_matches_all && moment.away_matches_all.length) ? moment.away_matches_all : ((pc?.recent_away_matches_all && pc.recent_away_matches_all.length) ? pc.recent_away_matches_all : ((pc?.recent_away_matches_same_league_general && pc.recent_away_matches_same_league_general.length) ? pc.recent_away_matches_same_league_general : moment.away_matches)));
+                return `<section class="pre-context-moment" data-moment-type="${isPrevious ? 'previous' : 'current'}" data-moment-date="${esc(momentRefDate || moment?.date || '')}" data-moment-home="${esc(momentHome)}" data-moment-away="${esc(momentAway)}" data-moment-score="${esc(moment?.score || '')}" data-moment-ah="${esc(momentTargetAh)}" data-moment-ou="${esc(momentTargetOu)}" data-moment-reversed="${reversed ? '1' : '0'}">
+                    <div class="pre-context-moment-head"><div class="pre-context-moment-title">${title}</div><div class="pre-context-moment-meta" data-all-text="${esc(metaText)}" data-same-league-text="${esc(filteredMetaText)}">${esc(currentLeagueId ? filteredMetaText : metaText)}</div>${!isPrevious && parentMatchId ? `<div class="pv2-ficha-actions"><button type="button" class="pv2-ficha-btn" onclick="window.PatternSearchV2 && window.PatternSearchV2.toggleFichaTags('${esc(parentMatchId)}', this, event)" title="Analizar etiquetas de Local, Visitante y Rivales Comunes"><i class="fa-solid fa-tags"></i>Etiquetas</button><button type="button" class="pv2-ficha-btn pv2-ficha-btn--v2" onclick="window.PatternSearchV2 && window.PatternSearchV2.openInNewTab('${esc(parentMatchId)}', this)" title="Abrir Búsqueda Patrón 2.0 en nueva pestaña (Formato Explorador)"><i class="fa-solid fa-wand-magic-sparkles"></i>Patrón 2.0</button><button type="button" class="pv2-ficha-btn pv3-ficha-btn--v3" onclick="window.PatternSearchV3 && window.PatternSearchV3.openInNewTab('${esc(parentMatchId)}', this)" title="Abrir Búsqueda Patrón 3.0 · Favorito 5x5"><i class="fa-solid fa-scale-balanced"></i>Patrón 3.0</button></div>` : ''}<button type="button" class="pre-context-full-open" onclick="${parentMatchId ? `window.open('/ficha-completa/' + encodeURIComponent('${esc(parentMatchId)}'), '_blank')` : `openPreContextFullPopup(this.closest('.pre-context-moment'))`}" title="${parentMatchId ? 'Abrir Ficha Completa interactiva en una nueva pestaña' : 'Abrir tablas, fichas y comparador en una ventana amplia'}"><i class="fa-solid fa-up-right-from-square me-1"></i>Ficha completa</button></div>
+                    ${isPrevious ? '<div class="prev-h2h-comparison-slot" data-prev-h2h-comparison="1"></div>' : ''}
                     <div class="pv2-ficha-tags-slot" style="display:none;"></div>
                     <div class="pre-context-ou-verdict-slot" data-ou-verdict-slot="1" data-target-ou="${esc(momentTargetOu)}" data-target-ah="${esc(momentTargetAh)}" data-home-name="${esc(momentHome)}" data-away-name="${esc(momentAway)}" style="display:none;"></div>
                     ${mobileTabsHtml}
                     <div class="pre-context-content-grid">
                         <div class="pre-context-team-grid">
-                            ${renderTeam(momentHome, 'home', moment.home_matches, (moment.home_matches_all && moment.home_matches_all.length) ? moment.home_matches_all : ((pc?.recent_home_matches_all && pc.recent_home_matches_all.length) ? pc.recent_home_matches_all : ((pc?.recent_home_matches_same_league_general && pc.recent_home_matches_same_league_general.length) ? pc.recent_home_matches_same_league_general : moment.home_matches)), homeAllVenues, allVenues, momentRefDate, momentTargetAh, momentTargetOu)}
-                            ${renderTeam(momentAway, 'away', moment.away_matches, (moment.away_matches_all && moment.away_matches_all.length) ? moment.away_matches_all : ((pc?.recent_away_matches_all && pc.recent_away_matches_all.length) ? pc.recent_away_matches_all : ((pc?.recent_away_matches_same_league_general && pc.recent_away_matches_same_league_general.length) ? pc.recent_away_matches_same_league_general : moment.away_matches)), awayAllVenues, allVenues, momentRefDate, momentTargetAh, momentTargetOu)}
+                            ${renderTeam(momentHome, 'home', moment.home_matches, homeAllForMoment, homeAllVenues, allVenues, momentRefDate, momentTargetAh, momentTargetOu, momentAway)}
+                            ${renderTeam(momentAway, 'away', moment.away_matches, awayAllForMoment, awayAllVenues, allVenues, momentRefDate, momentTargetAh, momentTargetOu, momentHome)}
                         </div>
                         <aside class="sofa-inline-column" aria-label="Clasificación de la competición"></aside>
                     </div>
@@ -15653,6 +15657,9 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
             }
             if (typeof hydrateVisiblePreContextOu === 'function') {
                 hydrateVisiblePreContextOu(panel);
+            }
+            if (window.PreviousH2hCompare && typeof window.PreviousH2hCompare.updateComparison === 'function') {
+                window.PreviousH2hCompare.updateComparison(panel);
             }
         }
 
@@ -18599,6 +18606,10 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                             <i class="fa-solid fa-wand-magic-sparkles" style="font-size: 12px;"></i><span class="pv2-trigger-badge">2.0</span>
                        </button>`;
 
+                const patternV3Btn = `<button type="button" class="btn btn-sm p-0 ms-1 d-inline-flex align-items-center justify-content-center table-action-btn pv3-trigger-btn" onclick="window.PatternSearchV3 && window.PatternSearchV3.openInNewTab('${matchId}', this)" style="width: 32px; height: 32px; min-width: 32px; border-radius: 50%;" title="Abrir Búsqueda Patrón 3.0 · Favorito 5x5 (AH + Previa + % Victorias + Últimos 5 Sede)" aria-label="Búsqueda Patrón 3.0">
+                            <i class="fa-solid fa-scale-balanced" style="font-size: 12px;"></i><span class="pv3-trigger-badge">3.0</span>
+                       </button>`;
+
                 const rawGoalLine = (pc && pc.ou_line) || (m && m.ou_line) || (m && m.over_under) || '2.5';
                 const goalLineNum = parseFloat(String(rawGoalLine).replace(/[^0-9.]/g, '')) || 2.5;
                 const rawHandicap = (m && m.handicap !== undefined && m.handicap !== null && m.handicap !== '') ? m.handicap : ((pc && pc.handicap) || '');
@@ -18622,7 +18633,7 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
                 `;
 
                 const mobilePrevBtn = `<button type="button" class="btn btn-sm btn-outline-secondary mobile-prev-toggle-btn" onclick="toggleMobileRowPreviews(this, event)" title="Ver Previas, H2H e Indirectas"><i class="fa-solid fa-layer-group"></i><span>Previas</span></button>`;
-                const actionButtonsHtml = `<div class="d-flex align-items-center justify-content-center gap-1">${globalStatsBtn}${mobilePrevBtn}${searchPatternsBtn}${patternV2Btn}${sofaTableBtn}</div>`;
+                const actionButtonsHtml = `<div class="d-flex align-items-center justify-content-center gap-1">${globalStatsBtn}${mobilePrevBtn}${searchPatternsBtn}${patternV2Btn}${patternV3Btn}${sofaTableBtn}</div>`;
                 const isFtEmpty = !(pc && ((pc.score && pc.score !== '??' && pc.score !== '?:?') || (pc.final_score && pc.final_score !== '??' && pc.final_score !== '?:?')));
 
 
@@ -25002,8 +25013,10 @@ Resumen: V ${wins} | E ${draws} | D ${losses}`;
     <script src="{{ url_for('static', filename='js/ficha_analysis.js') }}?v=2"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/analysis-workspace.css') }}">
 <script src="{{ url_for('static', filename='js/analysis-workspace.js') }}"></script>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/pattern_search_v2.css') }}">
-<script src="{{ url_for('static', filename='js/pattern_search_v2.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pattern_search_v2.css') }}?v=pv2-fav-mov">
+<script src="{{ url_for('static', filename='js/pattern_search_v2.js') }}?v=pv2-fav-mov"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pattern_search_v3.css') }}?v=7">
+<script src="{{ url_for('static', filename='js/pattern_search_v3.js') }}?v=8"></script>
 <script src="{{ url_for('static', filename='js/team_history_live_refresh.js') }}?v=20261212"></script>
 </body>
 
